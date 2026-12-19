@@ -26,12 +26,21 @@ footer{position:fixed;bottom:0;right:0;background:#0b1725da;padding:5px 10px;bor
 .neon header{border-left:4px solid #51f8ff}.neon h1{font-style:italic;letter-spacing:.3px}
 @media(max-width:550px){nav{width:calc(100% - 20px);gap:5px}button{padding:0 7px;font-size:clamp(12px,3.55vw,16px);flex:auto;justify-content:center}#sci svg,#gps svg{display:none}#hint{font-size:11px}}
 @media(max-height:440px){#hint{display:none}header{padding:10px 14px}nav{bottom:27px}}
+
+#rev{font:600 14px system-ui;color:#94e9ff;font-variant-numeric:tabular-nums}#rev:not(:empty){margin-top:7px}
+#motor[aria-pressed=true]{color:#09192c;background:#89defc}
+#volume{position:fixed;right:20px;top:137px;padding:12px 15px;font-size:13px;font-weight:600}
+#level{display:block;width:130px;height:30px;accent-color:#70f2d9;margin:3px 0 0}
+@media(max-width:710px){nav{left:10px;right:10px;gap:4px}button{padding:0 6px;font-size:clamp(11px,3vw,15px);flex:auto;justify-content:center}#gps svg,#sci svg{display:none}#volume{top:128px;right:10px;padding:7px 10px}#level{width:95px}}
+@media(max-width:405px){#mode{font-size:0}#mode:after{content:'Von oben';font-size:12px}#mode[aria-pressed=true]:after{content:'Straße'}}
+@media(max-height:440px){#volume{top:117px}}
 </style></head>
 <body><canvas id="view"></canvas>
-<header class="panel"><small id="state">DEMO · AACHEN</small><h1 id="street">Jakobstraße</h1><div id="msg" role="status"></div></header>
+<header class="panel"><small id="state">DEMO · AACHEN</small><h1 id="street">Jakobstraße</h1><div id="msg" role="status"></div><div id="rev"></div></header>
 <aside class="panel"><svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="19" fill="none" stroke="#516273"/><g id="needle"><path d="M20 3L26 20H14Z" fill="#71edd7"/><path d="M20 37L26 20H14Z" fill="#7790a3"/></g></svg><span id="dir"></span></aside>
 <div id="hint">Nur im Stand bedienen. OpenFreeMap erhält Anfragen für den Kartenausschnitt.</div>
-<nav><button id="gps"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 0V4M12 20V24M0 12H4M20 12H24"/></svg><span id="action">GPS starten</span></button><button id="mode" aria-pressed="false">Vogelperspektive</button><button id="sci" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 2L22 20L12 16L2 20Z M12 9V16"/></svg>Sci-Fi</button></nav>
+<nav><button id="gps"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 0V4M12 20V24M0 12H4M20 12H24"/></svg><span id="action">GPS starten</span></button><button id="mode" aria-pressed="false">Vogelperspektive</button><button id="sci" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 2L22 20L12 16L2 20Z M12 9V16"/></svg>Sci-Fi</button><button id="motor" aria-pressed="false">R6-Sound</button></nav>
+<label id="volume" class="panel" hidden>Motorlautstärke<input id="level" type="range" min="0" max="65" value="22"></label>
 <footer><a href="https://openfreemap.org/">OpenFreeMap</a> © <a href="https://openmaptiles.org/">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a></footer>
 <script>
 'use strict';
@@ -119,14 +128,14 @@ function nearby(x,y){
  return rows
 }
 function stop(message=''){
- generation++;if(watch!==null)navigator.geolocation.clearWatch(watch);
+ if(message&&engine)quiet();resetDrive();generation++;if(watch!==null)navigator.geolocation.clearWatch(watch);
  watch=null;live=false;pos=fix=anchor=null;maperr='';err=message;started=performance.now();
  $('action').textContent='GPS starten';$('hint').hidden=false
 }
 $('gps').onclick=()=>{
  if(live)return stop();
  if(!isSecureContext||!navigator.geolocation)return stop('GPS benötigt HTTPS und Standortzugriff im Browser.');
- live=true;let id=++generation;pos=null;err='';course=angle=0;
+ resetDrive();live=true;let id=++generation;pos=null;err='';course=angle=0;
  $('action').textContent='GPS stoppen';$('hint').hidden=true;
  try{watch=navigator.geolocation.watchPosition(p=>{
   if(id!==generation)return;
@@ -139,6 +148,7 @@ $('gps').onclick=()=>{
   if(Number.isFinite(c.heading)&&(c.speed===null||c.speed>1))course=c.heading*rad;
   else if(dist>Math.max(6,c.accuracy*.7))course=Math.atan2(dx,-dy);
   if(dist>Math.max(6,c.accuracy*.7))anchor=[x,y];
+  measure(c,x,y,p.timestamp||Date.now());
   fix=[x,y,Math.round(c.accuracy)];lastGood=p.timestamp||Date.now();err='';nearby(x,y)
  },e=>{if(id!==generation)return;if(e.code===1)stop('Standort blockiert. Bitte im Browser freigeben.');else err='Kein GPS-Signal. Warte auf Standort …'},{enableHighAccuracy:true,maximumAge:1000,timeout:14000})}catch(e){stop('Standortzugriff im Browser nicht möglich.')}
 };
@@ -152,11 +162,13 @@ function diff(a){return Math.atan2(Math.sin(a),Math.cos(a))}
 function update(t,dt){
  let target,groups;
  if(live){
+  let age=Date.now()-stamp;
+  drive(t,dt,velocity,accel*Math.exp(-Math.max(0,age-900)/600),!!fix&&!err&&age<5000);
   $('state').textContent=fix?'GPS · ± '+fix[2]+' m':'GPS · SUCHE';
   if(!fix){$('street').textContent='Standortsuche';$('msg').textContent=err||'Bitte Standortzugriff erlauben.';ctx.fillStyle='#132536';ctx.fillRect(0,0,W,H);$('dir').textContent='–';return}
   target=fix;groups=nearby(...fix)
  }else{
-  scale=1547;let m=15+((t-started)*.009)%375;target=demoPoint(m);let q=demoPoint(m+13);
+  scale=1547;let [distance,v,a]=cruise(Math.max(0,t-started)),m=15+distance;drive(t,dt,v,a,true);target=demoPoint(m);let q=demoPoint(m+13);
   course=Math.atan2(q[0]-target[0],target[1]-q[1]);groups=[demo];$('state').textContent='DEMO · AACHEN'
  }
  if(!pos||Math.hypot(pos[0]-target[0],pos[1]-target[1])*scale>65){pos=target.slice();angle=course}
@@ -168,6 +180,121 @@ function update(t,dt){
  $('msg').textContent=err||(stale?'Letzte Position · GPS-Signal veraltet':maperr);
  if(stale||live&&err)$('state').textContent='GPS · LETZTER STAND';
  draw(groups)
+}
+// Virtueller Viertakt-Reihensechser. Alle Audiosignale werden lokal erzeugt.
+const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
+let engine=null,previousFix=null,velocity=0,accel=0,gear=0,shiftTime=-5000,rpm=780,stamp=0;
+function resetDrive(){
+ previousFix=null;velocity=accel=gear=stamp=0;rpm=780;shiftTime=-5000;
+ if(engine)engine.out.gain.setTargetAtTime(0,engine.ac.currentTime,.04)
+}
+function measure(c,x,y,ms){
+ if(c.accuracy>55)return;
+ const old=previousFix,dt=old?(ms-old.ms)/1000:0;
+ if(old&&dt<.2)return;
+ let v=c.speed;
+ if(!Number.isFinite(v)||v<0){
+  if(!old||dt>6){previousFix={ms,x,y};return}
+  let d=Math.hypot(x-old.x,y-old.y)*scale;
+  if(d<Math.max(3,c.accuracy*.55)&&dt<1.6)return;
+  v=d<Math.max(3,c.accuracy*.55)?0:d/dt
+ }
+ if(v>95)return;
+ if(old&&dt<5&&stamp){
+  const before=velocity;
+  velocity+=clamp((v-before)*(1-Math.exp(-dt/.43)),-9*dt,7*dt);
+  accel+=((velocity-before)/dt-accel)*(1-Math.exp(-dt/.6))
+ }else{velocity=v;accel=0;gear=ratios.findIndex(r=>v*3.6*r<3100);if(gear<0)gear=7}
+ previousFix={ms,x,y};stamp=ms
+}
+// 375 m je Runde, ruhender Anfang und Auslauf. Bild und Ton teilen dasselbe Profil.
+function cruise(t){
+ const s=(t/1000)%37.5,u=clamp(s-2,0,32),a=15/7;
+ if(u<7)return [a*u*u/2,a*u,u>0?a:0];
+ if(u<25)return [52.5+15*(u-7),15,0];
+ return [375-a*(32-u)**2/2,a*(32-u),u<32?-a:0]
+}
+const ratios=[136,88,61,46,36,29,24,20];
+function synth(ac){
+ const out=ac.createGain(),bus=ac.createGain(),lim=ac.createDynamicsCompressor();
+ lim.threshold.value=-12;lim.ratio.value=5;lim.attack.value=.004;lim.release.value=.15;
+ out.gain.value=0;bus.connect(lim);lim.connect(out);out.connect(ac.destination);
+ function filter(type,f,q,g=0){
+  let b=ac.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=q;b.gain.value=g;return b
+ }
+ function voice(intake){
+  // Sechs leicht unterschiedliche Impulse je 720°; 3 Zündungen je Umdrehung.
+  const real=new Float32Array(97),imag=new Float32Array(97);
+  const pulses=[1,.91,1.035,.95,1.04,.89];
+  for(let k=1;k<97;k++){
+   let n=k/6,amp=(k<3?.08:1)*Math.exp(-n/(intake?8:4.7))/(1+n*.19);
+   for(let j=0;j<6;j++){
+    const phase=2*Math.PI*k*(j/6+.0009*Math.sin(4*j))+.31*n+(intake?.42*n:0);
+    const strength=amp*pulses[j]*(j%2&&intake?.57:1);
+    real[k]+=strength*Math.cos(phase);imag[k]+=strength*Math.sin(phase)
+   }
+  }
+  let osc=ac.createOscillator(),gain=ac.createGain(),tone=filter('lowpass',700,.65);
+  osc.setPeriodicWave(ac.createPeriodicWave(real,imag));osc.frequency.value=6.5;
+  osc.connect(tone).connect(filter('peaking',intake?615:118,intake?1.8:1.15,intake?7:5)).connect(gain).connect(bus);
+  osc.start();return {osc,gain,tone}
+ }
+ const pipe=voice(false),inlet=voice(true),buf=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),samples=buf.getChannelData(0);
+ for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1;
+ const noise=ac.createBufferSource(),breath=ac.createGain(),air=filter('bandpass',540,.86);
+ noise.buffer=buf;noise.loop=true;noise.connect(air).connect(breath).connect(bus);noise.start();
+ const jitter=ac.createGain();jitter.gain.value=.18;
+ noise.connect(filter('lowpass',23,.65)).connect(jitter);
+ for(let v of [pipe,inlet])jitter.connect(v.osc.frequency);
+ return {ac,out,pipe,inlet,air,breath}
+}
+function quiet(message=''){
+ const e=engine;engine=null;
+ if(e){e.out.gain.setTargetAtTime(0,e.ac.currentTime,.014);setTimeout(()=>e.ac.close().catch(()=>{}),110)}
+ $('motor').setAttribute('aria-pressed','false');$('motor').textContent='R6-Sound';
+ $('volume').hidden=true;$('rev').textContent=message
+}
+$('motor').onclick=async()=>{
+ if(engine)return quiet();
+ let ac;
+ try{
+  ac=new (window.AudioContext||window.webkitAudioContext)();
+  const e=engine=synth(ac);
+  $('motor').setAttribute('aria-pressed','true');$('motor').textContent='R6 aus';
+  $('volume').hidden=false;
+  await ac.resume()
+ }catch(ex){if(!engine&&ac)ac.close();quiet('Audio im Browser nicht verfügbar')}
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&engine)quiet()});
+window.addEventListener('pagehide',()=>{if(engine)quiet()});
+function drive(t,dt,v,a,ok){
+ const e=engine;if(!e)return;
+ const {ac,out,pipe,inlet,air,breath}=e,now=ac.currentTime;
+ const set=(p,x,d=.07)=>p.setTargetAtTime(x,now,d);
+ if(!ok||ac.state!=='running'){
+  set(out.gain,0,.045);$('rev').textContent=ac.state==='running'?'R6 · warte auf GPS':'R6 · Audio pausiert';return
+ }
+ const speed=v*3.6,load=clamp(.17+speed*.0016+a*.34,.02,1);
+ let rev=ratios[gear]*speed;
+ if(speed<4)gear=0;
+ else if(t-shiftTime>780){
+  let old=gear;
+  if(rev>2600+2250*load&&gear<7)gear++;
+  else if(gear>0&&(rev<1350||a>1.3&&speed*ratios[gear-1]<3850))gear--;
+  if(old!==gear)shiftTime=t
+ }
+ let cut=clamp((t-shiftTime)/245,0,1);
+ const idle=775+14*Math.sin(t*.005)+7*Math.cos(t*.012);
+ let target=clamp(Math.max(idle+load*630*Math.min(1,speed/6),speed*ratios[gear]),750,6900);
+ rpm+=(target-rpm)*(1-Math.exp(-dt/(cut<1?75:165)));
+ let hz=rpm/120,throttle=load*(.23+.77*cut);
+ set(pipe.osc.frequency,hz,.045);set(inlet.osc.frequency,hz*1.0004,.05);
+ set(pipe.tone.frequency,240+rpm*.15+throttle*920);
+ set(inlet.tone.frequency,410+rpm*.22+throttle*1850);
+ set(pipe.gain.gain,.32+.43*throttle);set(inlet.gain.gain,.055+.46*throttle);
+ set(air.frequency,260+rpm*.22);set(breath.gain,.045+throttle*.26);
+ set(out.gain,(.52+.48*cut)*Number($('level').value)/100,.04);
+ $('rev').textContent='R6 · '+(speed<2?'Leerlauf':'Gang '+(gear+1))+' · '+Math.round(rpm/50)*50+' U/min'
 }
 function draw(groups){
  const sin=Math.sin(angle),cos=Math.cos(angle),D=overview?110:48,F=Math.min(H*1.12,W*1.16),cy=H*(overview?.5:.685),sky=H*(overview?-.6:.12),cam=(cy-sky)*D/F;
