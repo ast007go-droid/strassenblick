@@ -27,7 +27,7 @@ footer{position:fixed;bottom:0;right:0;background:#0b1725da;padding:5px 10px;bor
 @media(max-width:550px){nav{width:calc(100% - 20px);gap:5px}button{padding:0 7px;font-size:clamp(12px,3.55vw,16px);flex:auto;justify-content:center}#sci svg,#gps svg{display:none}#hint{font-size:11px}}
 @media(max-height:440px){#hint{display:none}header{padding:10px 14px}nav{bottom:27px}}
 
-#rev{font:600 14px system-ui;color:#94e9ff;font-variant-numeric:tabular-nums}#rev:not(:empty){margin-top:7px}
+#tempo{font:600 15px system-ui;font-variant-numeric:tabular-nums;color:#82f6d8}#tempo:not(:empty){margin-top:5px}#rev{font:600 14px system-ui;color:#94e9ff;font-variant-numeric:tabular-nums}#rev:not(:empty){margin-top:7px}
 #motor[aria-pressed=true]{color:#09192c;background:#89defc}
 #volume{position:fixed;right:20px;top:137px;padding:12px 15px;font-size:13px;font-weight:600}
 #level{display:block;width:130px;height:30px;accent-color:#70f2d9;margin:3px 0 0}
@@ -38,7 +38,7 @@ footer{position:fixed;bottom:0;right:0;background:#0b1725da;padding:5px 10px;bor
 @media(max-height:440px){#volume{top:115px;padding:6px;right:8px}#alt{min-height:32px}}
 </style></head>
 <body><canvas id="view"></canvas>
-<header class="panel"><small id="state">DEMO · AACHEN</small><h1 id="street">Jakobstraße</h1><div id="msg" role="status"></div><div id="rev"></div></header>
+<header class="panel"><small id="state">DEMO · AACHEN</small><h1 id="street">Jakobstraße</h1><div id="msg" role="status"></div><div id="tempo"></div><div id="rev"></div></header>
 <aside class="panel"><svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="19" fill="none" stroke="#516273"/><g id="needle"><path d="M20 3L26 20H14Z" fill="#71edd7"/><path d="M20 37L26 20H14Z" fill="#7790a3"/></g></svg><span id="dir"></span></aside>
 <div id="hint">Nur im Stand bedienen. OpenFreeMap erhält Anfragen für den Kartenausschnitt.</div>
 <nav><button id="gps"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 0V4M12 20V24M0 12H4M20 12H24"/></svg><span id="action">GPS starten</span></button><button id="mode" aria-pressed="false">Vogelperspektive</button><button id="sci" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 2L22 20L12 16L2 20Z M12 9V16"/></svg>Sci-Fi</button><button id="motor" aria-pressed="false">R6-Sound</button></nav>
@@ -139,20 +139,38 @@ $('gps').onclick=()=>{
  if(!isSecureContext||!navigator.geolocation)return stop('GPS benötigt HTTPS und Standortzugriff im Browser.');
  resetDrive();live=true;let id=++generation;pos=null;err='';course=angle=0;
  $('action').textContent='GPS stoppen';$('hint').hidden=true;
- try{watch=navigator.geolocation.watchPosition(p=>{
+ try{
+ const geo=navigator.geolocation;
+ let busy=false,received=Date.now();
+ const receive=p=>{
   if(id!==generation)return;
   let c=p.coords;
-  if(c.accuracy>100||Math.abs(c.latitude)>85){err='Standort zu ungenau. Warte auf GPS …';return}
+  const now=Date.now(),ms=p.timestamp>1e12?Math.min(now,p.timestamp):now;
+  if(ms<=lastSample||!Number.isFinite(c.latitude)||!Number.isFinite(c.longitude))return;
+  received=now;
+  if(Math.abs(c.latitude)>85){err='Außerhalb des Kartenbereichs';return}
   scale=unit*Math.cos(c.latitude*rad);
   let x=N*(.5+c.longitude/360),y=N*(.5-Math.asinh(Math.tan(c.latitude*rad))/(2*Math.PI));
+  measure(c,x,y,ms);
+  if(c.accuracy>160){err='Position zu ungenau für die Karte (± '+Math.round(c.accuracy)+' m)';return}
   if(!anchor)anchor=[x,y];
   let dx=x-anchor[0],dy=y-anchor[1],dist=Math.hypot(dx,dy)*scale;
   if(Number.isFinite(c.heading)&&(c.speed===null||c.speed>1))course=c.heading*rad;
   else if(dist>Math.max(6,c.accuracy*.7))course=Math.atan2(dx,-dy);
   if(dist>Math.max(6,c.accuracy*.7))anchor=[x,y];
-  measure(c,x,y,p.timestamp||Date.now());
-  fix=[x,y,Math.round(c.accuracy)];lastGood=p.timestamp||Date.now();err='';nearby(x,y)
- },e=>{if(id!==generation)return;if(e.code===1)stop('Standort blockiert. Bitte im Browser freigeben.');else err='Kein GPS-Signal. Warte auf Standort …'},{enableHighAccuracy:true,maximumAge:1000,timeout:14000})}catch(e){stop('Standortzugriff im Browser nicht möglich.')}
+  fix=[x,y,Math.round(c.accuracy)];lastGood=ms;err='';nearby(x,y)
+ };
+ const failure=e=>{if(id!==generation)return;if(e.code===1)stop('Standort blockiert. Bitte im Browser freigeben.');else if(Date.now()-lastGood>8000)err='Kein GPS-Signal. Warte auf Standort …'};
+ const options={enableHighAccuracy:true,maximumAge:0,timeout:12000};
+ watch=geo.watchPosition(receive,failure,options);
+ // Nur bei ausbleibenden Watch-Ereignissen eine frische Position anfordern.
+ pollId=setInterval(()=>{
+  if(!live||id!==generation||document.hidden||busy||Date.now()-received<2200)return;
+  busy=true;
+  try{geo.getCurrentPosition(p=>{busy=false;receive(p)},e=>{busy=false;failure(e)},options)}
+  catch{busy=false}
+ },1200)
+ }catch(e){stop('Standortzugriff im Browser nicht möglich.')}
 };
 function demoPoint(m){
  for(let i=1;i<route.length;i++){
@@ -164,13 +182,12 @@ function diff(a){return Math.atan2(Math.sin(a),Math.cos(a))}
 function update(t,dt){
  let target,groups;
  if(live){
-  let age=Date.now()-stamp;
-  drive(t,dt,velocity,accel*Math.exp(-Math.max(0,age-900)/600),!!fix&&!err&&age<5000);
+  speedDisplay(t,dt);
   $('state').textContent=fix?'GPS · ± '+fix[2]+' m':'GPS · SUCHE';
   if(!fix){$('street').textContent='Standortsuche';$('msg').textContent=err||'Bitte Standortzugriff erlauben.';ctx.fillStyle='#132536';ctx.fillRect(0,0,W,H);$('dir').textContent='–';return}
   target=fix;groups=nearby(...fix)
  }else{
-  scale=1547;let [distance,v,a]=cruise(Math.max(0,t-started)),m=15+distance;drive(t,dt,v,a,true);target=demoPoint(m);let q=demoPoint(m+13);
+  $('tempo').textContent='';scale=1547;let [distance,v,a]=cruise(Math.max(0,t-started)),m=15+distance;drive(t,dt,v,a,true);target=demoPoint(m);let q=demoPoint(m+13);
   course=Math.atan2(q[0]-target[0],target[1]-q[1]);groups=[demo];$('state').textContent='DEMO · AACHEN'
  }
  if(!pos||Math.hypot(pos[0]-target[0],pos[1]-target[1])*scale>65){pos=target.slice();angle=course}
@@ -185,29 +202,83 @@ function update(t,dt){
 }
 // Virtueller Viertakt-Reihensechser. Alle Audiosignale werden lokal erzeugt.
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
-let engine=null,previousFix=null,velocity=0,accel=0,gear=0,shiftTime=-5000,rpm=780,stamp=0;
+// Browserwert in m/s oder Schätzung aus einem kurzen lokalen Positionsverlauf.
+let velocity=0,accel=0,engine=null,gear=0,shiftTime=-5000,rpm=780,stamp=0;
+let trace=[],sourceV='',lastSample=0,rawSpeed=null,accuracy=0,period=1000,reason='',pollId=0;
 function resetDrive(){
- previousFix=null;velocity=accel=gear=stamp=0;rpm=780;shiftTime=-5000;
- 
+ trace=[];sourceV=reason='';rawSpeed=null;period=1000;
+ velocity=accel=gear=stamp=lastSample=accuracy=0;rpm=780;shiftTime=-5000;
+ clearInterval(pollId);pollId=0
 }
 function measure(c,x,y,ms){
- if(c.accuracy>55)return;
- const old=previousFix,dt=old?(ms-old.ms)/1000:0;
- if(old&&dt<.2)return;
- let v=c.speed;
- if(!Number.isFinite(v)||v<0){
-  if(!old||dt>6){previousFix={ms,x,y};return}
-  let d=Math.hypot(x-old.x,y-old.y)*scale;
-  if(d<Math.max(3,c.accuracy*.55)&&dt<1.6)return;
-  v=d<Math.max(3,c.accuracy*.55)?0:d/dt
+ if(ms<=lastSample)return;
+ if(lastSample)period=ms-lastSample;
+ lastSample=ms;accuracy=Math.round(c.accuracy);
+ rawSpeed=Number.isFinite(c.speed)&&c.speed>=0&&c.speed<=95?c.speed:null;
+ const localScale=unit*Math.cos(c.latitude*rad);
+ const point={x,y,ms,r:c.accuracy};
+ let estimate=null;
+ if(c.accuracy<=160){
+  trace=trace.filter(q=>ms-q.ms<=16000);
+  const old=trace[trace.length-1];
+  if(!old||ms-old.ms>=180){
+   trace.push(point);
+   const distance=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y)*localScale;
+   // Kurzes Zeitfenster bei präzisen Messungen, sonst mehr Weg sammeln.
+   const windowMs=clamp(1700+32*c.accuracy,1800,6800);
+   let i=trace.length-1;
+   while(i>0&&ms-trace[i].ms<windowMs)i--;
+   const points=trace.slice(i),first=points[0],span=(ms-first.ms)/1000;
+   if(span>=.65){
+    const d=distance(point,first),gate=clamp((first.r+point.r)*.15,2.4,28);
+    let path=0;
+    for(let k=1;k<points.length;k++)path+=distance(points[k-1],points[k]);
+    if(d<gate||d<path*.48){
+     if(span>=1.5)estimate=0
+    }else{
+     // Regressionssteigungen von Ost- und Nordposition über der Zeit.
+     const mean=points.reduce((s,q)=>s+(q.ms-ms)/1000,0)/points.length;
+     let xx=0,dx=0,dy=0;
+     for(const q of points){
+      let t=(q.ms-ms)/1000-mean;
+      xx+=t*t;dx+=(q.x-x)*t;dy+=(q.y-y)*t
+     }
+     let slope=localScale*Math.hypot(dx,dy)/xx;
+     if(slope<90&&d/span<95)estimate=slope
+    }
+    // Ein Stillstand nach Bewegung soll nicht bis zum Fensterende nachlaufen.
+    const recent=points.find(q=>ms-q.ms<=2200);
+    if(ms-recent.ms>=1200&&distance(point,recent)<1.5)estimate=0
+   }
+  }
+ }else trace=[];
+ let v=rawSpeed,origin='Browser';
+ if(v===null||(v===0&&estimate>2.2&&trace.length>=3)){
+  v=estimate;origin='Positionsfolge'
  }
- if(v>95)return;
- if(old&&dt<5&&stamp){
+ reason=c.accuracy>160?'Position zu ungenau':trace.length<2?'Zweite Position fehlt':'Warte auf Messwerte';
+ if(v===null)return;
+ const dt=(ms-stamp)/1000;
+ if(stamp&&dt<.18)return;
+ if(stamp&&dt<5){
   const before=velocity;
-  velocity+=clamp((v-before)*(1-Math.exp(-dt/.43)),-9*dt,7*dt);
+  velocity+=clamp((v-before)*(1-Math.exp(-dt/(origin==='Browser'?.35:.65))),-10*dt,8*dt);
+  if(v===0&&velocity<.65)velocity=0;
   accel+=((velocity-before)/dt-accel)*(1-Math.exp(-dt/.6))
- }else{velocity=v;accel=0;gear=ratios.findIndex(r=>v*3.6*r<3100);if(gear<0)gear=7}
- previousFix={ms,x,y};stamp=ms
+ }else{
+  velocity=v;accel=0;gear=ratios.findIndex(r=>v*3.6*r<3100);if(gear<0)gear=7
+ }
+ stamp=ms;sourceV=origin
+}
+function speedDisplay(t,dt){
+ const age=Math.max(0,Date.now()-stamp);
+ const valid=!!stamp&&age<clamp(period*1.6+1200,6000,16000);
+ const elapsed=lastSample?Math.max(0,Math.floor((Date.now()-lastSample)/1000)):0;
+ const value=valid?(sourceV==='Positionsfolge'?'≈ ':'')+Math.round(velocity*3.6)+' km/h · '+sourceV:'– km/h · '+(!lastSample?'Standortsuche':age>6000&&stamp?'Messung veraltet':reason);
+ const st=lastSample?' · vor '+elapsed+' s':'';
+ const txt=value+st;
+ if($('tempo').textContent!==txt)$('tempo').textContent=txt;
+ drive(t,dt,velocity,accel*Math.exp(-Math.max(0,age-900)/600),valid)
 }
 // 375 m je Runde, ruhender Anfang und Auslauf. Bild und Ton teilen dasselbe Profil.
 function cruise(t){
