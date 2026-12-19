@@ -34,13 +34,15 @@ footer{position:fixed;bottom:0;right:0;background:#0b1725da;padding:5px 10px;bor
 @media(max-width:710px){nav{left:10px;right:10px;gap:4px}button{padding:0 6px;font-size:clamp(11px,3vw,15px);flex:auto;justify-content:center}#gps svg,#sci svg{display:none}#volume{top:128px;right:10px;padding:7px 10px}#level{width:95px}}
 @media(max-width:405px){#mode{font-size:0}#mode:after{content:'Von oben';font-size:12px}#mode[aria-pressed=true]:after{content:'Straße'}}
 @media(max-height:440px){#volume{top:117px}}
+#alt{font-size:13px;width:100%;min-height:40px;padding:0 6px;margin-top:4px;color:#99ebff;border-radius:10px}
+@media(max-height:440px){#volume{top:115px;padding:6px;right:8px}#alt{min-height:32px}}
 </style></head>
 <body><canvas id="view"></canvas>
 <header class="panel"><small id="state">DEMO · AACHEN</small><h1 id="street">Jakobstraße</h1><div id="msg" role="status"></div><div id="rev"></div></header>
 <aside class="panel"><svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="19" fill="none" stroke="#516273"/><g id="needle"><path d="M20 3L26 20H14Z" fill="#71edd7"/><path d="M20 37L26 20H14Z" fill="#7790a3"/></g></svg><span id="dir"></span></aside>
 <div id="hint">Nur im Stand bedienen. OpenFreeMap erhält Anfragen für den Kartenausschnitt.</div>
 <nav><button id="gps"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 0V4M12 20V24M0 12H4M20 12H24"/></svg><span id="action">GPS starten</span></button><button id="mode" aria-pressed="false">Vogelperspektive</button><button id="sci" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 2L22 20L12 16L2 20Z M12 9V16"/></svg>Sci-Fi</button><button id="motor" aria-pressed="false">R6-Sound</button></nav>
-<label id="volume" class="panel" hidden>Motorlautstärke<input id="level" type="range" min="0" max="65" value="22"></label>
+<div id="volume" class="panel" hidden><label>Motorlautstärke<input id="level" type="range" min="0" max="90" value="46"></label><button id="alt">Medienton</button></div>
 <footer><a href="https://openfreemap.org/">OpenFreeMap</a> © <a href="https://openmaptiles.org/">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a></footer>
 <script>
 'use strict';
@@ -186,7 +188,7 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 let engine=null,previousFix=null,velocity=0,accel=0,gear=0,shiftTime=-5000,rpm=780,stamp=0;
 function resetDrive(){
  previousFix=null;velocity=accel=gear=stamp=0;rpm=780;shiftTime=-5000;
- if(engine)engine.out.gain.setTargetAtTime(0,engine.ac.currentTime,.04)
+ 
 }
 function measure(c,x,y,ms){
  if(c.accuracy>55)return;
@@ -218,7 +220,9 @@ const ratios=[136,88,61,46,36,29,24,20];
 function synth(ac){
  const out=ac.createGain(),bus=ac.createGain(),lim=ac.createDynamicsCompressor();
  lim.threshold.value=-12;lim.ratio.value=5;lim.attack.value=.004;lim.release.value=.15;
- out.gain.value=0;bus.connect(lim);lim.connect(out);out.connect(ac.destination);
+ out.gain.value=0;bus.connect(lim);lim.connect(out);
+ const guard=ac.createWaveShaper();guard.curve=Float32Array.from({length:2049},(_,i)=>.94*Math.tanh((i-1024)/960));
+ out.connect(guard).connect(ac.destination);
  function filter(type,f,q,g=0){
   let b=ac.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=q;b.gain.value=g;return b
  }
@@ -248,32 +252,70 @@ function synth(ac){
  for(let v of [pipe,inlet])jitter.connect(v.osc.frequency);
  return {ac,out,pipe,inlet,air,breath}
 }
-function quiet(message=''){
- const e=engine;engine=null;
- if(e){e.out.gain.setTargetAtTime(0,e.ac.currentTime,.014);setTimeout(()=>e.ac.close().catch(()=>{}),110)}
- $('motor').setAttribute('aria-pressed','false');$('motor').textContent='R6-Sound';
- $('volume').hidden=true;$('rev').textContent=message
+// Zweiter, unabhängiger Weg über den Medienplayer. 2 Sekunden PCM bei 1800 U/min.
+function motorWav(){
+ const sr=24000,n=sr*2,b=new ArrayBuffer(44+n*2),d=new DataView(b);
+ function tag(i,s){for(let j=0;j<s.length;j++)d.setUint8(i+j,s.charCodeAt(j))}
+ const w=(i,v)=>d.setUint32(i,v,true),h=(i,v)=>d.setUint16(i,v,true);
+ tag(0,'RIFF');w(4,36+2*n);tag(8,'WAVEfmt ');w(16,16);h(20,1);h(22,1);w(24,sr);w(28,2*sr);h(32,2);h(34,16);tag(36,'data');w(40,2*n);
+ for(let i=0;i<n;i++){
+  const t=2*Math.PI*i/sr,p=90*t+.06*Math.sin(5*t)+.035*Math.sin(13.5*t);
+  let u=.52*Math.sin(p)+.37*Math.sin(2*p+.6)+.28*Math.sin(3*p+2)+.18*Math.sin(4*p)+.14*Math.sin(6*p)+.1*Math.sin(7*p+.8)+.065*Math.sin(9*p)+.045*Math.sin(12*p)+.04*Math.sin(14*p);
+  u*=1+.09*Math.sin(p/2)+.06*Math.sin(15*t);
+  d.setInt16(44+2*i,Math.round(15500*Math.tanh(u*1.35)),true)
+ }
+ return URL.createObjectURL(new Blob([b],{type:'audio/wav'}))
 }
-$('motor').onclick=async()=>{
- if(engine)return quiet();
- let ac;
+let wavURL,mediaMode=/Tesla|QtCarBrowser/i.test(navigator.userAgent);
+function release(e){
+ if(!e)return;
+ if(e.player){e.player.pause();e.player.removeAttribute('src');e.player.load();e.player.remove()}
+ if(e.ac){e.out.gain.setTargetAtTime(0,e.ac.currentTime,.014);setTimeout(()=>e.ac.close().catch(()=>{}),110)}
+}
+function quiet(message=''){
+ release(engine);engine=null;
+ try{if(navigator.audioSession)navigator.audioSession.type='auto'}catch{}
+ $('motor').setAttribute('aria-pressed','false');$('motor').textContent='R6-Sound';
+ $('volume').hidden=!message;$('rev').textContent=message
+}
+function startMotor(media){
+ release(engine);engine=null;
+ try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
+ mediaMode=media;
+ $('motor').setAttribute('aria-pressed','true');$('motor').textContent='R6 aus';
+ $('volume').hidden=false;$('alt').textContent=media?'Web Audio':'Medienton';
+ $('rev').textContent='R6 · Start …';
+ if(+$('level').value===0)$('level').value=35;
+ let e,ac;
  try{
-  ac=new (window.AudioContext||window.webkitAudioContext)();
-  const e=engine=synth(ac);
-  $('motor').setAttribute('aria-pressed','true');$('motor').textContent='R6 aus';
-  $('volume').hidden=false;
-  await ac.resume()
- }catch(ex){if(!engine&&ac)ac.close();quiet('Audio im Browser nicht verfügbar')}
-};
+  if(media){
+   const player=document.createElement('audio');
+   e=engine={player};player.loop=true;player.playsInline=true;player.hidden=true;player.preload='auto';
+   player.preservesPitch=false;player.webkitPreservesPitch=false;
+   player.volume=+$('level').value/100;player.playbackRate=.85;
+   document.body.appendChild(player);player.src=wavURL||(wavURL=motorWav());
+   player.play().catch(()=>{if(engine===e)quiet('Medienton blockiert · Web Audio wählen')})
+  }else{
+   ac=new (window.AudioContext||window.webkitAudioContext)();
+   const ready=ac.resume();
+   e=engine=synth(ac);
+   ready.catch(()=>{if(engine===e)quiet('Audio blockiert · Medienton wählen')});
+   setTimeout(()=>{if(engine===e&&ac.state!=='running')quiet('Audio pausiert · Medienton wählen')},1800)
+  }
+  e.start=performance.now()
+ }catch(ex){
+  if(!media){if(ac&&!engine)ac.close();return startMotor(true)}
+  quiet('Medienton nicht verfügbar · Web Audio wählen')
+ }
+}
+$('motor').onclick=()=>engine?quiet():startMotor(mediaMode);
+$('alt').onclick=()=>startMotor(!mediaMode);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&engine)quiet()});
 window.addEventListener('pagehide',()=>{if(engine)quiet()});
 function drive(t,dt,v,a,ok){
  const e=engine;if(!e)return;
- const {ac,out,pipe,inlet,air,breath}=e,now=ac.currentTime;
- const set=(p,x,d=.07)=>p.setTargetAtTime(x,now,d);
- if(!ok||ac.state!=='running'){
-  set(out.gain,0,.045);$('rev').textContent=ac.state==='running'?'R6 · warte auf GPS':'R6 · Audio pausiert';return
- }
+ if(!ok){v=0;a=0}
+ const elapsed=Math.max(0,t-e.start),blip=elapsed<1050?Math.sin(Math.PI*elapsed/1050)**2:0;
  const speed=v*3.6,load=clamp(.17+speed*.0016+a*.34,.02,1);
  let rev=ratios[gear]*speed;
  if(speed<4)gear=0;
@@ -286,15 +328,26 @@ function drive(t,dt,v,a,ok){
  let cut=clamp((t-shiftTime)/245,0,1);
  const idle=775+14*Math.sin(t*.005)+7*Math.cos(t*.012);
  let target=clamp(Math.max(idle+load*630*Math.min(1,speed/6),speed*ratios[gear]),750,6900);
- rpm+=(target-rpm)*(1-Math.exp(-dt/(cut<1?75:165)));
- let hz=rpm/120,throttle=load*(.23+.77*cut);
+ target=Math.max(target,790+blip*1800);rpm+=(target-rpm)*(1-Math.exp(-dt/(cut<1?75:165)));
+ let hz=rpm/120,throttle=Math.max(load,blip*.87)*(.23+.77*cut);
+ const vol=+$('level').value/100;
+ const label='R6 · '+(!ok?'Leerlauf · kein Tempowert':speed<2?'Leerlauf':'Gang '+(gear+1))+' · '+Math.round(rpm/50)*50+' U/min';
+ $('rev').textContent=vol?label:'R6 · Lautstärke 0';
+ if(e.player){
+  const p=e.player;
+  if(p.paused&&elapsed>900){quiet('Medienton pausiert · Web Audio wählen');return}
+  p.playbackRate=clamp(rpm/1800,.42,3.8);
+  p.volume=clamp(vol*(.75+.7*throttle)*(.6+.4*cut),0,1);p.muted=!vol;return
+ }
+ const {ac,out,pipe,inlet,air,breath}=e,now=ac.currentTime;
+ if(ac.state!=='running'){$('rev').textContent='Audio pausiert · Medienton wählen';return}
+ const set=(p,x,d=.07)=>p.setTargetAtTime(x,now,d);
  set(pipe.osc.frequency,hz,.045);set(inlet.osc.frequency,hz*1.0004,.05);
- set(pipe.tone.frequency,240+rpm*.15+throttle*920);
+ set(pipe.tone.frequency,520+rpm*.15+throttle*920);
  set(inlet.tone.frequency,410+rpm*.22+throttle*1850);
- set(pipe.gain.gain,.32+.43*throttle);set(inlet.gain.gain,.055+.46*throttle);
+ set(pipe.gain.gain,.32+.43*throttle);set(inlet.gain.gain,.16+.4*throttle);
  set(air.frequency,260+rpm*.22);set(breath.gain,.045+throttle*.26);
- set(out.gain,(.52+.48*cut)*Number($('level').value)/100,.04);
- $('rev').textContent='R6 · '+(speed<2?'Leerlauf':'Gang '+(gear+1))+' · '+Math.round(rpm/50)*50+' U/min'
+ set(out.gain,(.52+.48*cut)*vol,.04);
 }
 function draw(groups){
  const sin=Math.sin(angle),cos=Math.cos(angle),D=overview?110:48,F=Math.min(H*1.12,W*1.16),cy=H*(overview?.5:.685),sky=H*(overview?-.6:.12),cam=(cy-sky)*D/F;
