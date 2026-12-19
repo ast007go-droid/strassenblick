@@ -132,11 +132,17 @@ const [route,demo]=[[[1796,2665],[1805,2649],[2005,2220],[2082,2081],[2168,1992]
 function expand(p){p[0]=8468+p[0]/4096;p[1]=5501+p[1]/4096}
 route.forEach(expand);demo.forEach(r=>r[3].forEach(expand));
 let sci=false,W,H,overview=false,live=false,watch=null,fix=null,lastGood=0,anchor=null,course=0,angle=0,pos=null,scale=1547,started=performance.now(),err='',maperr='',generation=0;
+function setText(id,value){
+ const el=$(id);if(el.textContent!==value)el.textContent=value
+}
+let previousScene=null;
 function resize(){
+ previousScene=null;
  W=innerWidth;H=innerHeight;let d=Math.min(devicePixelRatio,1.5,1800/W);
  $('view').width=W*d;$('view').height=H*d;ctx.setTransform(d,0,0,d,0,0)
 }
 resize();addEventListener('resize',resize);
+$('view').addEventListener('contextrestored',resize);
 $('mode').onclick=()=>{follow();overview=!overview;$('mode').textContent=overview?'Straßenansicht':'Vogelperspektive';$('mode').setAttribute('aria-pressed',overview)};
 $('sci').onclick=()=>{sci=!sci;resetSky();document.body.classList.toggle('neon',sci);$('sci').setAttribute('aria-pressed',sci)};
 const cache=new Map(),pending=new Set(),retry=new Map();
@@ -227,25 +233,26 @@ function update(t,dt){
  let target,groups;
  if(live){
   speedDisplay(t,dt);
-  $('state').textContent=fix?'GPS · ± '+fix[2]+' m':'GPS · SUCHE';
-  if(!fix){$('street').textContent='Standortsuche';$('msg').textContent=err||'Bitte Standortzugriff erlauben.';ctx.fillStyle='#132536';ctx.fillRect(0,0,W,H);$('dir').textContent='–';return}
+  if(!fix)setText('state','GPS · SUCHE');
+  if(!fix){previousScene=null;setText('street','Standortsuche');setText('msg',err||'Bitte Standortzugriff erlauben.');ctx.fillStyle='#132536';ctx.fillRect(0,0,W,H);setText('dir','–');return}
   target=fix;groups=nearby(...(pan?pan.xy:fix));
   if(pan){
    const k=Math.floor(fix[0])+','+Math.floor(fix[1]),a=cache.get(k);
    if(a){cache.delete(k);cache.set(k,a)}
   }
  }else{
-  $('tempo').textContent='';scale=1547;let [distance,v,a]=cruise(Math.max(0,t-started)),m=15+distance;drive(t,dt,v,a,true);target=demoPoint(m);let q=demoPoint(m+13);
-  course=Math.atan2(q[0]-target[0],target[1]-q[1]);groups=pan?nearby(...pan.xy):[demo];$('state').textContent='DEMO · AACHEN'
+  setText('tempo','');scale=1547;let [distance,v,a]=cruise(Math.max(0,t-started)),m=15+distance;drive(t,dt,v,a,true);target=demoPoint(m);let q=demoPoint(m+13);
+  course=Math.atan2(q[0]-target[0],target[1]-q[1]);groups=pan?nearby(...pan.xy):[demo];setText('state','DEMO · AACHEN');
  }
  if(!pos||Math.hypot(pos[0]-target[0],pos[1]-target[1])*scale>65){pos=target.slice();angle=course}
  let f=1-Math.exp(-dt/(live?350:100));pos[0]+=(target[0]-pos[0])*f;pos[1]+=(target[1]-pos[1])*f;
  angle+=diff(course-angle)*(1-Math.exp(-dt/300));
- $('needle').setAttribute('transform','rotate('+(-(pan?pan.angle:angle)/rad)+' 20 20)');
- $('dir').textContent=['N','NO','O','SO','S','SW','W','NW'][(Math.round((pan?pan.angle:angle)/rad/45)+8)%8];
+ const rotation='rotate('+(-(pan?pan.angle:angle)/rad)+' 20 20)';
+ if($('needle').getAttribute('transform')!==rotation)$('needle').setAttribute('transform',rotation);
+ setText('dir',['N','NO','O','SO','S','SW','W','NW'][(Math.round((pan?pan.angle:angle)/rad/45)+8)%8]);
  let stale=live&&Date.now()-lastGood>15000;
- $('msg').textContent=err||(stale?'Letzte Position · GPS-Signal veraltet':maperr);
- if(stale||live&&err)$('state').textContent='GPS · LETZTER STAND';
+ setText('msg',err||(stale?'Letzte Position · GPS-Signal veraltet':maperr));
+ if(live)setText('state',stale||err?'GPS · LETZTER STAND':'GPS · ± '+fix[2]+' m');
  draw(groups)
 }
 // Virtueller Viertakt-Reihensechser. Alle Audiosignale werden lokal erzeugt.
@@ -621,7 +628,7 @@ function drive(t,dt,v,a,ok){
  let hz=rpm/120,throttle=Math.max(load,blip*.55)*(.48+.52*cut);
  const vol=+$('level').value/100;
  const label=sounds[preset].name+(eco?' · Eco':'')+' · '+(!ok?'Leerlauf · kein Tempowert':speed<2?'Leerlauf':'Gang '+(gear+1))+' · '+Math.round(rpm/50)*50+' U/min';
- $('rev').textContent=vol?label:'Motor · Lautstärke 0';
+ setText('rev',vol?label:'Motor · Lautstärke 0');
  if(e.player){
   // Bei eingeschränkten Browsern die nächstliegende laufende Spur verwenden.
   const playing=e.players.filter(l=>!l.player.paused);
@@ -898,8 +905,13 @@ function currentRoad(){
  const now=performance.now();if(now-roadCheck<350)return vehicleName;
  roadCheck=now;vehicleName='';
  let best=Infinity;
- for(const rows of cache.values())for(const [k,w,name,line] of rows){
+ for(const rows of cache.values()){
+  const bounds=tileBounds(rows);
+  for(let j=0;j<rows.length;j++){
+  const row=rows[j],k=row[0],name=row[2],line=row[3];
   if(k!==2||!name)continue;
+  if((Math.abs(bounds[j*4]-pos[0])-bounds[j*4+2])*scale>22.01||
+     (Math.abs(bounds[j*4+1]-pos[1])-bounds[j*4+3])*scale>22.01)continue;
   for(let i=1;i<line.length;i++){
    let x=(line[i-1][0]-pos[0])*scale,y=(line[i-1][1]-pos[1])*scale;
    let dx=(line[i][0]-line[i-1][0])*scale,dy=(line[i][1]-line[i-1][1])*scale;
@@ -909,6 +921,7 @@ function currentRoad(){
    let score=dist+Math.abs(dx*Math.cos(angle)+dy*Math.sin(angle))*6/Math.sqrt(l);
    if(score<best){best=score;vehicleName=name}
   }
+ }
  }
  return vehicleName
 }
@@ -958,7 +971,41 @@ function drawPlaces(points){
  }
  ctx.restore()
 }
+// Einmal pro Kachel die Mittelpunkte und Halbausdehnungen bestimmen.
+// Der WeakMap-Eintrag lebt nur so lange wie die Kachel.
+const extents=new WeakMap();
+function tileBounds(rows){
+ let bounds=extents.get(rows);
+ if(bounds)return bounds;
+ bounds=new Float64Array(rows.length*4);
+ for(let i=0;i<rows.length;i++){
+  const line=rows[i][3];
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  for(let j=0;j<line.length;j++){
+   const p=line[j];
+   x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);
+   x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1])
+  }
+  bounds[i*4]=(x0+x1)/2;bounds[i*4+1]=(y0+y1)/2;
+  bounds[i*4+2]=(x1-x0)/2;bounds[i*4+3]=(y1-y0)/2
+ }
+ extents.set(rows,bounds);return bounds
+}
+
+function sameScene(groups){
+ // Auch im Stand neu zeichnen, sobald sich eine Anzeige oder Kachel ändert.
+ if(sci&&(flight||performance.now()>=passStart)){previousScene=null;return false}
+ const key=[pos[0],pos[1],angle,pan,scale,overview,sci,live,infoOn,panel.hidden,
+  document.body.classList.contains('clean'),maperr,generation,...groups];
+ const old=previousScene;
+ if(old&&key.length===old.length&&key.every((v,i)=>v===old[i])){
+  if(pan&&live)setText('street',currentRoad()||'Straßenansicht');
+  return true
+ }
+ previousScene=key;return false
+}
 function draw(groups){
+ if(sameScene(groups))return;
  const origin=pan?pan.xy:pos,heading=pan?pan.angle:angle,sin=Math.sin(heading),cos=Math.cos(heading),D=overview?110:48,F=Math.min(H*1.12,W*1.16),cy=H*(overview?.5:.685),sky=H*(overview?-.6:.12),cam=(cy-sky)*D/F;
  const ppm=pixelScale();
  const project=([x,z],h=0)=>overview?[W/2+x*ppm,cy-z*ppm]:[W/2+x*F/(D+z),sky+(cam-h)*F/(D+z)];
@@ -966,11 +1013,14 @@ function draw(groups){
  [carX,carY]=project(toView(pos));
  const points=[];
  function poly(points,color,edge){
-  ctx.beginPath();for(let p of points)ctx.lineTo(...p);ctx.closePath();ctx.fillStyle=color;ctx.fill();
+  ctx.beginPath();for(let i=0;i<points.length;i++)ctx.lineTo(points[i][0],points[i][1]);ctx.closePath();ctx.fillStyle=color;ctx.fill();
   if(edge){ctx.strokeStyle=edge;ctx.lineWidth=.8;ctx.stroke()}
  }
  function clip(a){if(overview)return a;
-  let b=[],last=a[a.length-1],near=-D*.72;
+  const near=-D*.72;
+  let i=0;while(i<a.length&&a[i][1]>near)i++;
+  if(i===a.length)return a;
+  let b=[],last=a[a.length-1];
   for(let p of a){
    if((p[1]>near)!==(last[1]>near))b.push([last[0]+(p[0]-last[0])*(near-last[1])/(p[1]-last[1]),near]);
    if(p[1]>near)b.push(p);last=p
@@ -986,7 +1036,19 @@ function draw(groups){
   }ctx.stroke()
  }
  let names=[],houses=[],roads=[],best=Infinity,label='';
- for(let rows of groups)for(let [k,w,name,line] of rows){
+  // Konservative Projektion der umschließenden Rechtecke, mit Rundungsreserve.
+ const ac=Math.abs(cos),as=Math.abs(sin),halfX=W/2/ppm+10,halfZ=H/2/ppm+10,side=W/F*.55;
+ for(const rows of groups){
+  const bounds=tileBounds(rows);
+  for(let idx=0;idx<rows.length;idx++){
+   const off=idx*4,dx=(bounds[off]-origin[0])*scale,dy=(bounds[off+1]-origin[1])*scale;
+   const ex=bounds[off+2]*scale,ey=bounds[off+3]*scale;
+   const z=dx*sin-dy*cos,rz=ex*as+ey*ac+.00001;
+   if(overview?Math.abs(z)>halfZ+rz:z+rz<-.7*D||z-rz>300)continue;
+   const x=dx*cos+dy*sin,rx=ex*ac+ey*as+.00001;
+   if(Math.abs(x)>rx+(overview?halfX:(D+z+rz)*side+10))continue;
+   const row=rows[idx],k=row[0],w=row[1],name=row[2],line=row[3];
+
   if(k===6){
    if(infoOn){
     const p=toView(line[0]);
@@ -999,7 +1061,8 @@ function draw(groups){
   }
   if(line.length<2)continue;
   let a=[],x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
-  for(let [u,v] of line){
+  for(let i=0;i<line.length;i++){
+   const u=line[i][0],v=line[i][1];
    let dx=(u-origin[0])*scale,dy=(v-origin[1])*scale,x=dx*cos+dy*sin,z=dx*sin-dy*cos;
    x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);a.push([x,z])
   }
@@ -1008,9 +1071,19 @@ function draw(groups){
   if(k===1||k===2){
    for(let j=1;j<a.length;j++){
     let [x,z]=a[j-1],[u,v]=a[j],dx=u-x,dz=v-z,l=Math.hypot(dx,dz);if(!l)continue;
+    if(k===2){
     let t=Math.max(0,Math.min(1,-(x*dx+z*dz)/(l*l))),dist=Math.hypot(x+t*dx,z+t*dz);
-    if(k===2){let score=dist+Math.abs(dx/l)*6;if(name&&dist<22&&score<best){best=score;label=name}continue}
+    let score=dist+Math.abs(dx/l)*6;if(name&&dist<22&&score<best){best=score;label=name}continue}
     if(!overview&&Math.max(z,v)<-D*.7||Math.min(z,v)>300)continue;
+    // Beide Randstreifen und die runden Enden vollständig außerhalb?
+    const pad=w/2+1.15;
+    if(overview){
+     if(Math.min(x,u)>halfX+pad||Math.max(x,u)<-halfX-pad||
+        Math.min(z,v)>halfZ+pad||Math.max(z,v)<-halfZ-pad)continue
+    }else{
+     const limit=(D+Math.max(z,v)+pad)*side+pad+2;
+     if(Math.min(x,u)>limit||Math.max(x,u)<-limit)continue
+    }
     roads.push([x,z,u,v,dz/l,-dx/l,w])
    }
   }else if(k===0){
@@ -1019,22 +1092,29 @@ function draw(groups){
    houses.push([a,Math.min(w,75),name,(z0+z1)*.5+Math.abs(x0+x1)*.13])
   }else poly(clip(a).map(p=>project(p)),sci?(k===3?'#112974':'#103450'):k===3?'#154566':'#18453f')
  }
+ }
  if(pan&&live)label=currentRoad();
- $('street').textContent=live?(maperr&&!pan?'Standort':label||'Straßenansicht'):'Jakobstraße';
+ setText('street',live?(maperr&&!pan?'Standort':label||'Straßenansicht'):'Jakobstraße');
  for(let pass=0;pass<2;pass++)for(let [x,z,u,v,b,c,w] of roads){
   let r=w/2+(pass?0:1.15),dx=b*r,dz=c*r;
   poly(clip([[x+dx,z+dz],[u+dx,v+dz],[u-dx,v-dz],[x-dx,z-dz]]).map(p=>project(p)),sci?(pass?'#142347':'#40eeff'):pass?'#506579':'#8395a3');
-  ctx.fillStyle=sci?(pass?'#142347':'#40eeff'):pass?'#506579':'#8395a3';
-  for(let p of [[x,z],[u,v]])if(overview||p[1]>-D*.65){let s=overview?ppm:F/(D+p[1]);ctx.beginPath();ctx.ellipse(...project(p),s*r,overview?s*r:s*s*r*cam/F,0,0,7);ctx.fill()}
+
+  for(let p of [[x,z],[u,v]])if(overview||p[1]>-D*.65){let s=overview?ppm:F/(D+p[1]);ctx.beginPath();const center=project(p);ctx.ellipse(center[0],center[1],s*r,overview?s*r:s*s*r*cam/F,0,0,7);ctx.fill()}
  }
  roadNames(names,project,cy,D,live?label:"Jakobstraße");
  houses.sort((a,b)=>b[3]-a[3]);
  for(let [ring,h,base] of houses){
   let a=clip(ring);if(a.length<3)continue;
-  let roof=a.map(p=>project(p,h)),foot=a.map(p=>project(p,base));
+  const roof=new Array(a.length),foot=new Array(a.length);
+  for(let i=0;i<a.length;i++){
+   const p=a[i],sx=W/2+p[0]*F/(D+p[1]);
+   roof[i]=[sx,sky+(cam-h)*F/(D+p[1])];
+   foot[i]=[sx,sky+(cam-base)*F/(D+p[1])]
+  }
   for(let i=0;i<a.length;i++){
    let j=(i+1)%a.length,[x,z]=a[i],[u,v]=a[j],dx=u-x,dz=v-z;
    if(dx*(D+z)-dz*x>=0)continue;
+   if(Math.min(roof[i][0],roof[j][0])>W+10||Math.max(roof[i][0],roof[j][0])< -10)continue;
    let light=(dx*.6+dz*.8)/(Math.hypot(dx,dz)||1);
    if(sci){
     let edge=light>-.4?'#27dffb':'#ff55b5';
@@ -1042,7 +1122,8 @@ function draw(groups){
     if(z<112&&v<112&&h>base+3){
      ctx.strokeStyle=edge;ctx.lineWidth=1.35;ctx.globalAlpha=.55;ctx.beginPath();
      for(let level=base+2;level<h-1;level+=3.4){
-      ctx.moveTo(...project([x+.09*dx,z+.09*dz],level));ctx.lineTo(...project([u-.09*dx,v-.09*dz],level))
+      ctx.moveTo(W/2+(x+.09*dx)*F/(D+(z+.09*dz)),sky+(cam-level)*F/(D+(z+.09*dz)));
+      ctx.lineTo(W/2+(u-.09*dx)*F/(D+(v-.09*dz)),sky+(cam-level)*F/(D+(v-.09*dz)))
      }ctx.stroke();ctx.globalAlpha=1
     }
    }else poly([foot[i],foot[j],roof[j],roof[i]],light>0?'#455b70':light>-.6?'#354e64':'#2b4056','#253b50');
