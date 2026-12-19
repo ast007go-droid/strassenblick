@@ -176,7 +176,7 @@ function stop(message=''){
 $('gps').onclick=()=>{
  if(live)return stop();
  if(!isSecureContext||!navigator.geolocation)return stop('GPS benötigt HTTPS und Standortzugriff im Browser.');
- follow();resetDrive();live=true;let id=++generation;pos=null;err='';course=angle=0;
+ follow();resetDrive();live=true;startMotion();let id=++generation;pos=null;err='';course=angle=0;
  $('action').textContent='GPS stoppen';$('hint').hidden=true;
  try{
  const geo=navigator.geolocation;
@@ -244,7 +244,84 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 // Browserwert in m/s oder Schätzung aus einem kurzen lokalen Positionsverlauf.
 let velocity=0,accel=0,engine=null,gear=0,shiftTime=-5000,rpm=780,stamp=0;
 let trace=[],sourceV='',lastSample=0,rawSpeed=null,accuracy=0,period=1000,reason='',pollId=0;
+// Nur lokale Messungen. Die Einbaulage des Sensors ist unbekannt.
+let imu=null,stepMs=1000,kickReady=true,pull=0;
+const dot=(x,y)=>x[0]*y[0]+x[1]*y[1]+x[2]*y[2];
+function stopMotion(){
+ window.removeEventListener('devicemotion',onMotion);imu=null
+}
+function startMotion(){
+ if(!live||!engine||imu||!window.DeviceMotionEvent)return;
+ const m=imu={since:performance.now(),at:-Infinity,count:0,vec:[0,0,0],sum:[0,0,0],n:0,history:[],axis:null};
+ function listen(){if(imu===m)window.addEventListener('devicemotion',onMotion)}
+ try{
+  if(typeof DeviceMotionEvent.requestPermission==='function'){
+   DeviceMotionEvent.requestPermission().then(v=>{if(v==='granted')listen();else m.blocked=true}).catch(()=>m.blocked=true)
+  }else listen()
+ }catch{m.blocked=true}
+}
+function onMotion(e){
+ const m=imu,p=e.acceleration;
+ if(!m||!p||document.hidden)return;
+ const v=[p.x,p.y,p.z],t=performance.now();
+ if(!v.every(Number.isFinite)||Math.hypot(...v)>16)return;
+ if(t-m.at>500){m.n=m.count=0;m.sum.fill(0);m.history=[];m.axis=null}
+ const k=1-Math.exp(-(t-m.at)/65);
+ for(let i=0;i<3;i++){m.vec[i]+=k*(v[i]-m.vec[i]);m.sum[i]+=v[i]}
+ m.n++;m.at=t;if(dot(v,v)>.0025)m.count++
+}
+// Aus mehreren Geschwindigkeitsänderungen die vorzeichenrichtige Längsachse bestimmen.
+function calibrate(a,dt){
+ const m=imu;if(!m)return;
+ const v=m.sum.map(x=>x/Math.max(1,m.n)),n=m.n;m.sum.fill(0);m.n=0;
+ if(dt<=0||dt>2.5||n<Math.max(2,dt*5)||Math.abs(a)<.6||Math.hypot(...v)<.35)return;
+ m.history.push({v,a});if(m.history.length>10)m.history.shift();
+ if(m.history.length<4)return;
+ let q=[0,0,0],aa=0,vv=0;
+ for(const r of m.history){
+  aa+=r.a*r.a;vv+=dot(r.v,r.v);
+  for(let i=0;i<3;i++)q[i]+=r.v[i]*r.a
+ }
+ const l=Math.hypot(...q);
+ m.axis=l>.82*Math.sqrt(aa*vv)&&vv>.25*aa&&vv<3.2*aa?q.map(x=>x/l):null
+}
+function dynamics(age,t){
+ const m=imu,usable=m&&m.count>=5&&t-m.at<260;
+ const hold=clamp(stepMs*1.12,350,2300),fresh=clamp(1-(age-hold)/650,0,1);
+ let a=accel*fresh,label='GPS';
+ if(usable&&m.axis&&fresh>0){
+  let sensed=clamp(dot(m.axis,m.vec),-7,7);
+  if(Math.abs(sensed)<.13)sensed=0;
+  a=(.86*sensed+.14*accel)*fresh;label='GPS + Sensor'
+ }else if(usable)label='GPS · Sensor lernt';
+ else if(m&&!m.blocked&&t-m.since<3500)label='GPS · Sensorprüfung';
+ if(age>hold+650)a=0;
+ return {a,label}
+}
+const bands=[.35,1,2,3.3,5],normalRPM=[1900,2600,3800,5000,6200],ecoRPM=[1500,1800,2400,3200,4000];
+function upperRPM(a){
+ const row=eco?ecoRPM:normalRPM;
+ for(let i=1;i<bands.length;i++)if(a<=bands[i])return row[i-1]+(row[i]-row[i-1])*clamp((a-bands[i-1])/(bands[i]-bands[i-1]),0,1);
+ return row[4]
+}
+function autoShift(speed,a,t,dt){
+ pull+=(Math.max(0,a)-pull)*(1-Math.exp(-dt/(a>pull?55:a<-.35?105:340)));
+ if(pull<1.15)kickReady=true;
+ if(speed<4){gear=0;return}
+ const upper=upperRPM(pull),rev=ratios[gear]*speed;
+ const rough=live&&sourceV==='Positionsfolge'&&!imu?.axis;
+ if(rev<6550&&t-shiftTime<550)return;
+ let old=gear;
+ if(rev>upper&&gear<7)gear++;
+ else if(kickReady&&pull>(eco?2.8:1.75)&&(!rough||accuracy<=25&&pull>2.5)){
+  kickReady=false;
+  const steps=Math.max(pull,a)>=3.2&&!rough?2:1;
+  for(let i=0;i<steps&&gear>0&&speed*ratios[gear-1]<upper*.83;i++)gear--
+ }else if(gear>0&&rev<(eco?850:1090)&&speed*ratios[gear-1]<upper*.96)gear--;
+ if(old!==gear)shiftTime=t
+}
 function resetDrive(){
+ stopMotion();stepMs=1000;pull=0;kickReady=true;
  trace=[];sourceV=reason='';rawSpeed=null;period=1000;
  velocity=accel=gear=stamp=lastSample=accuracy=0;rpm=780;shiftTime=-5000;
  clearInterval(pollId);pollId=0
@@ -306,10 +383,16 @@ function measure(c,x,y,ms){
   const before=velocity;
   velocity+=clamp((v-before)*(1-Math.exp(-dt/(origin==='Browser'?.115:clamp(.19+c.accuracy*.003,.22,.52)))),-10*dt,8*dt);
   if(v===0&&velocity<.65)velocity=0;
-  const dv=clamp((velocity-before)/dt,-7,5);
-  accel+=(dv-accel)*(1-Math.exp(-dt/(origin==='Browser'?.16:.26)))
+  stepMs=ms-stamp;
+  const rough=origin==='Positionsfolge';
+  let dv=clamp((velocity-before)/dt,-7,6);
+  if(sourceV!==origin)dv=0;
+  if(rough&&c.accuracy>25)dv=clamp(dv,-2,1.7);
+  if(Math.abs(dv)<(rough?.28:.09))dv=0;
+  calibrate(dv,dt);
+  accel+=(dv-accel)*(1-Math.exp(-dt/(origin==='Browser'?.115:.39)))
  }else{
-  velocity=v;accel=0;gear=initialGear(v*3.6)
+  velocity=v;accel=pull=0;kickReady=true;calibrate(0,0);gear=initialGear(v*3.6)
  }
  stamp=ms;sourceV=origin
 }
@@ -319,12 +402,12 @@ function speedDisplay(t,dt){
  const elapsed=lastSample?Math.max(0,Math.floor((Date.now()-lastSample)/1000)):0;
  const value=valid?(sourceV==='Positionsfolge'?'≈ ':'')+Math.round(velocity*3.6)+' km/h · '+sourceV:'– km/h · '+(!lastSample?'Standortsuche':age>6000&&stamp?'Messung veraltet':reason);
  const st=lastSample?' · vor '+elapsed+' s':'';
- const txt=value+st;
+ const {a,label}=dynamics(age,t);
+ const txt=value+st+(engine&&valid?' · '+label+' '+a.toFixed(1)+' m/s²':'');
  if($('tempo').textContent!==txt)$('tempo').textContent=txt;
  // Kurze, begrenzte Fortschreibung ausschließlich für den Klang.
- const fresh=clamp((1050-age)/550,0,1);
- const lead=clamp(accel*clamp(age/1000,0,.32),-.9,.9)*fresh;
- drive(t,dt,Math.max(0,velocity+lead),accel*fresh,valid)
+ const lead=clamp(a*clamp(age/1000,0,.62),-1.6,2.4);
+ drive(t,dt,Math.max(0,velocity+lead),a,valid)
 }
 // 375 m je Runde, ruhender Anfang und Auslauf. Bild und Ton teilen dasselbe Profil.
 function cruise(t){
@@ -350,8 +433,9 @@ function recordedMotor(ac){
  const clip=ac.createBufferSource(),out=ac.createGain(),tone=ac.createBiquadFilter();
  clip.buffer=buffer;clip.loop=true;clip.playbackRate.value=.55;
  tone.type='lowpass';tone.frequency.value=700;tone.Q.value=-3;
- out.gain.value=0;clip.connect(tone).connect(out).connect(ac.destination);
- clip.start();return {ac,out,clip,tone}
+ out.gain.value=0;const body=ac.createBiquadFilter();body.type='peaking';body.frequency.value=165;body.Q.value=.82;
+ clip.connect(tone).connect(body).connect(out).connect(ac.destination);
+ clip.start();return {ac,out,clip,tone,body}
 }
 const sounds={
  bmw:{name:'BMW Innenraum'},
@@ -452,6 +536,7 @@ function release(e){
  if(e.ac){e.out.gain.setTargetAtTime(0,e.ac.currentTime,.014);setTimeout(()=>e.ac.close().catch(()=>{}),110)}
 }
 function quiet(message=''){
+ stopMotion();
  release(engine);engine=null;
  try{if(navigator.audioSession)navigator.audioSession.type='auto'}catch{}
  $('motor').setAttribute('aria-pressed','false');showSettings();
@@ -481,7 +566,7 @@ function startMotor(media,switching=false){
    ready.catch(()=>{if(engine===e)quiet('Audio blockiert · Medienton wählen')});
    setTimeout(()=>{if(engine===e&&ac.state!=='running')quiet('Audio pausiert · Medienton wählen')},1800)
   }
-  e.start=performance.now()-(switching?1500:0)
+  e.start=performance.now()-(switching?1500:0);startMotion()
  }catch(ex){
   if(!media){if(ac&&!engine)ac.close();return startMotor(true)}
   quiet('Medienton nicht verfügbar · Web Audio wählen')
@@ -495,17 +580,10 @@ function drive(t,dt,v,a,ok){
  const e=engine;if(!e)return;
  if(!ok){v=0;a=0}
  const elapsed=Math.max(0,t-e.start),blip=elapsed<1050?Math.sin(Math.PI*elapsed/1050)**2:0;
- const speed=v*3.6,load=clamp(.17+speed*.0016+a*.34,.02,1);
+ const speed=v*3.6;
  lastRoadSpeed=speed;
- let rev=ratios[gear]*speed;
- if(speed<4)gear=0;
- else if(t-shiftTime>780){
-  let old=gear;
-  const upper=eco?1500+430*load:2110+1610*load;
-  if(rev>upper&&gear<7)gear++;
-  else if(gear>0&&(rev<(eco?870:1130)||!eco&&a>1.85&&(!live||sourceV==='Browser')&&speed*ratios[gear-1]<2850))gear--;
-  if(old!==gear)shiftTime=t
- }
+ autoShift(speed,a,t,dt);
+ const load=clamp(.15+speed*.0013+(a<0?a*.32:.19*a+.20*Math.sqrt(a)),.02,1);
  let cut=clamp((t-shiftTime)/185,0,1);
  const idle=775+14*Math.sin(t*.005)+7*Math.cos(t*.012);
  let target=clamp(Math.max(idle+load*(eco?360:820)*Math.min(1,speed/6),speed*ratios[gear]),750,6900);
@@ -518,7 +596,7 @@ function drive(t,dt,v,a,ok){
   const p=e.player;
   if(p.paused&&elapsed>900){quiet('Medienton pausiert · Web Audio wählen');return}
   p.playbackRate=clamp(rpm/1800,.42,3.8);
-  p.volume=clamp(vol*(.78+.46*throttle)*(.78+.22*cut),0,1);p.muted=!vol;return
+  p.volume=clamp(vol*(.72+.53*throttle)*(.78+.22*cut),0,1);p.muted=!vol;return
  }
  const {ac,out,pipe,inlet,air,breath}=e,now=ac.currentTime;
  if(ac.state!=='running'){$('rev').textContent='Audio pausiert · Medienton wählen';return}
@@ -526,8 +604,9 @@ function drive(t,dt,v,a,ok){
  const set=(p,x,d=.033)=>p.setTargetAtTime(x,now,d);
  if(e.clip){
   set(e.clip.playbackRate,clamp(rpm/1800,.42,3.8),.022);
-  set(e.tone.frequency,520+rpm*.19+throttle*820);
-  set(out.gain,vol*(.78+.46*throttle)*(.78+.22*cut),.025);return
+  set(e.body.gain,throttle*2.7);
+  set(e.tone.frequency,480+rpm*.17+throttle*1020);
+  set(out.gain,Math.min(.94,vol*(.72+.53*throttle)*(.78+.22*cut)),.025);return
  }
  set(pipe.osc.frequency,hz,.018);set(inlet.osc.frequency,hz*1.0004,.022);
  set(pipe.tone.frequency,(400+rpm*.11+throttle*430)*spec.brightness);
