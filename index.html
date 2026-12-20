@@ -63,11 +63,29 @@ header,aside,#hint{pointer-events:none}
 #accSource{font:600 14px system-ui;color:#bad7fa;margin-top:5px}
 @media(max-width:710px){#accSource{font-size:12px}#tempo,#rev{font-size:12px}#volume{top:176px}}
 @media(max-height:440px){#volume{top:117px}}
+#venue[hidden],#venueCover[hidden]{display:none}
+#venue{position:fixed;inset:0;z-index:20;background:#020b1880;display:grid;align-items:center;justify-items:end;padding:14px;box-sizing:border-box}
+#venue section{position:relative;max-height:100%;width:min(410px,100%);overflow:auto;overscroll-behavior:contain;border:1px solid #ffffff36;border-radius:22px;background:#102338;box-shadow:0 12px 42px #0007;color:#f9fbff;outline:0;overflow-wrap:anywhere;scrollbar-width:thin}
+#venueClose{position:sticky;float:right;top:10px;margin:10px 10px -56px 0;z-index:2;background:#071827ed;min-height:44px;width:44px;padding:0;border-radius:50%;font:28px/1 system-ui}
+#venueCover img{display:block;width:100%;height:clamp(115px,29vh,235px);object-fit:cover}
+.venueBody{padding:21px}
+#venueKind{font:bold 12px system-ui;letter-spacing:1.6px;text-transform:uppercase;color:#70f2d9}
+#venueTitle{margin:6px 32px 4px 0;font:700 26px/1.14 system-ui}
+#venueAddress{color:#c4d5e4;font-size:15px;margin-bottom:12px}
+#venueFacts>div{border-top:1px solid #ffffff21;padding:9px 0;line-height:1.45;white-space:pre-line}
+#venueFacts b{display:block;color:#a6bfd7;font-size:13px;margin-bottom:3px}
+#venue a{color:#7ef4dc}
+#venueActions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+#venueActions a{padding:12px 14px;background:#28435b;color:white;border-radius:13px;text-decoration:none;font-weight:600;font-size:15px}
+#venueActions a:first-child{background:#70f2d9;color:#092427}
+#venueStatus,#venueSource{font-size:13px;line-height:1.45;color:#bfd0de;margin-top:8px}
+#venueSource a{display:inline-block;padding:6px 6px 6px 0}
+@media(max-width:540px){#venue{align-items:end;padding:8px}#venue section{width:100%;max-height:86vh}.venueBody{padding:16px}}
 </style></head>
 <body class="clean"><canvas id="view" tabindex="0" role="button" aria-label="Bedienelemente ein- oder ausblenden" aria-controls="volume controls" aria-expanded="false"></canvas>
 <header class="panel"><small id="state">DEMO · AACHEN</small><h1 id="street">Jakobstraße</h1><div id="accSource"></div><div id="msg" role="status"></div><div id="tempo"></div><div id="rev"></div></header>
 <aside class="panel"><svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="19" fill="none" stroke="#516273"/><g id="needle"><path d="M20 3L26 20H14Z" fill="#71edd7"/><path d="M20 37L26 20H14Z" fill="#7790a3"/></g></svg><span id="dir"></span></aside>
-<div id="hint">Nur im Stand bedienen. OpenFreeMap erhält Anfragen für den Kartenausschnitt.</div>
+<div id="hint">Nur im Stand bedienen. Karte von OpenFreeMap. Beim Antippen eines Lokals werden externe Daten und Bilder geladen.</div>
 <nav id="controls"><button id="gps"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 0V4M12 20V24M0 12H4M20 12H24"/></svg><span id="action">GPS starten</span></button><button id="mode" aria-pressed="false">Vogelperspektive</button><button id="sci" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 2L22 20L12 16L2 20Z M12 9V16"/></svg><span id="sciName">Sci-Fi</span></button><button id="motor" aria-pressed="false">BMW-Sound</button><button id="info" aria-pressed="false">Info</button></nav><button id="center" hidden>Zentrieren</button>
 <div id="volume" class="panel" hidden><details id="setup" open><summary id="settingTitle">Motor</summary>
 <label>Klang<select id="sound">
@@ -78,6 +96,21 @@ header,aside,#hint{pointer-events:none}
 <label>Automatik<select id="shift"><option value="normal">Normal</option><option value="eco">Eco · niedertourig</option></select></label>
 <label>Motorlautstärke<input id="level" type="range" min="0" max="90" value="46"></label><button id="alt">Medienton</button></details></div>
 <footer><a href="https://openfreemap.org/">OpenFreeMap</a> © <a href="https://openmaptiles.org/">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a></footer>
+<div id="venue" hidden>
+ <section role="dialog" aria-modal="true" aria-labelledby="venueTitle" tabindex="-1">
+  <button id="venueClose" aria-label="Fenster schließen">×</button>
+  <div id="venueCover" hidden></div>
+  <div class="venueBody">
+   <div id="venueKind"></div>
+   <h2 id="venueTitle"></h2>
+   <div id="venueAddress"></div>
+   <div id="venueFacts"></div>
+   <div id="venueActions"></div>
+   <div id="venueStatus" role="status"></div>
+   <div id="venueSource"></div>
+  </div>
+ </section>
+</div>
 <script>
 'use strict';
 const utf=new TextDecoder(),N=16384,unit=40075016.686/N,rad=Math.PI/180;
@@ -983,7 +1016,7 @@ $('info').onclick=()=>{
  $('info').setAttribute('aria-pressed',String(infoOn));
  $('info').textContent=numbersOn?'Info ²':infoOn?'Info ¹':'Info';
  $('info').title=numbersOn?'Orte und Hausnummern · ausschalten':infoOn?'Orte · Hausnummern ergänzen':'Orte anzeigen';
- if(!infoOn)showPanel(false)
+ if(!infoOn){tapZones=[];venuePhoto=null;showPanel(false)}
 };
 mapView.addEventListener('pointerdown',e=>{
  ignoreTap=0;
@@ -1082,6 +1115,7 @@ function sign(text,x,y,w,number){
  return true
 }
 function drawPlaces(points,addresses){
+ tapZones=[];
  const clean=document.body.classList.contains('clean'),boxes=[],markers=[],seen=new Set();
  const box=(x,y,w,h)=>({x,y,w,h});
  const hit=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
@@ -1096,6 +1130,7 @@ function drawPlaces(points,addresses){
   if(seen.has(key))continue;seen.add(key);
   const mark=box(x-11,y-11,22,22);
   if(boxes.some(b=>hit(b,mark)))continue;
+  if(k<2)tapZones.push({...mark,poi:p});
   markers.push({...p,name});boxes.push(mark);
   if(markers.length>=42)break
  }
@@ -1107,6 +1142,7 @@ function drawPlaces(points,addresses){
   for(const [a,b] of [[x+10,y-11],[x-10-w,y-11],[x-w/2,y-35],[x-w/2,y+13]]){
    const bounds=box(a,b,w,22);
    if(a<3||a+w>W-3||b<2||b+22>H-20||boxes.some(q=>q.x!==x-11||q.y!==y-11?hit(q,bounds):false))continue;
+   if(k<2)tapZones.push({...bounds,poi:p});
    if(!sign(text,a,b,w,false)){ctx.fillStyle='#061425eb';ctx.beginPath();
    if(ctx.roundRect)ctx.roundRect(a,b,w,22,6);else ctx.rect(a,b,w,22);
    ctx.fill();ctx.fillStyle='#fff';ctx.fillText(text,a+7,b+11)}boxes.push(bounds);break
@@ -1170,6 +1206,314 @@ function drawNumbers(addresses,boxes,hit){
   if(++count>=Math.min(160,W*H/2600))break
  }
  ctx.restore()
+}
+// Nur nach Auswahl laden. Der Schlüssel bezeichnet den Ort, unabhängig von der Kamera.
+let tapZones=[],pressedPlace=null,selection=null,venuePhoto=null,oldFocus;
+const venue=$('venue'),records=new Map(),venueCache=new Map();
+const norm=s=>String(s||'').normalize('NFD').toLowerCase().replace(/ß/g,'ss').replace(/[\u0300-\u036f\s.,&'’_-]/g,'');
+function local(name,lat,lon,addr,phone,hours,domain,menu,photo){
+ records.set(norm(name),{lat,lon,addr,phone,hours,website:'https://'+domain+'/',menu:menu&&'https://'+domain+menu,photo:photo&&(photo.startsWith('/')?'https://'+domain+photo:photo)})
+}
+// Lokale Ergänzungen aus Anbieter-Websites, nur am passenden Standort.
+local('Karawane',50.77079,6.07559,'Jakobstraße 143, Aachen','0241 5152535','Mo–Sa 17–24 Uhr · So 12–24 Uhr\nKüche bis 22 Uhr','restaurantkarawane.de','/#speisekarte','/assets/hero-Cu9vB47M.png');
+local('Mexican Town',50.77105,6.07513,'Vaalser Str. 6, Aachen','0241 55938970','','mexican-town.com','/speisekarte','/__l5e/assets-v1/06506fd5-deff-44e7-8dfe-8848b9c8fa7e/tacos-hero.jpg');
+local('Lemongrass',50.77258,6.07693,'Jakobstraße 126, Aachen','0241 92040888','Mo–Fr 11:30–22 Uhr · Sa–So 12–22 Uhr','www.lemongrass-food.de','/speisekarte','/images/hero-key-visual-v2.webp');
+local("Gabriel's Taverne",50.77361,6.07796,'Jakobstraße 94, Aachen','0241 90055666','Di–Sa 17–23 Uhr · So 13–21 Uhr\nMontag geschlossen','gabrielstaverne.de','/wp-content/uploads/2025/07/gabrielstaverme-chino.pdf','/wp-content/uploads/2022/12/pexels-dana-tentis-726001-scaled.jpg');
+local('Asia Nudelbar',50.77064,6.07391,'Vaalser Straße 15, Aachen','','','www.asianudelbar.de','/','');
+local('Wei & Wei',50.77434,6.07577,'Karlsgraben 45, Aachen','0241 46865500','Di–Fr 17:30–22 Uhr · Sa 12–22 Uhr\nSo 13–22 Uhr · Mo geschlossen','www.weiundwei.de','/speisekarte/','https://image.jimcdn.com/app/cms/image/transf/dimension=1920x400:format=jpg/path/sb894416c49075bee/image/i043eb7a65b446786/version/1792785585/neun-handgemachte-bunte-dumplings-im-bambusd%C3%A4mpfer-bei-wei-wei-in-aachen.jpg');
+local('Leni liebt Kaffee',50.77099,6.07811,'','','','leniliebtkaffee.de','/karte','/wp-content/uploads/2018/05/kaffee_1.jpg');
+function placeAt(x,y){
+ let best=Infinity,match=null;
+ for(const z of tapZones){
+  const dx=Math.max(z.x-x,0,x-z.x-z.w),dy=Math.max(z.y-y,0,y-z.y-z.h);
+  const d=dx*dx+dy*dy;
+  if(d<best&&d<=(z.h===22?100:64)){match=z.poi;best=d}
+ }
+ return match
+}
+mapView.addEventListener('pointerdown',e=>{
+ pressedPlace=null;
+ if(e.isPrimary&&infoOn&&e.button===0)pressedPlace={x:e.clientX,y:e.clientY,poi:placeAt(e.clientX,e.clientY)}
+});
+mapView.addEventListener('pointercancel',()=>pressedPlace=null);
+mapView.addEventListener('click',e=>{
+ const hit=pressedPlace;pressedPlace=null;
+ if(!infoOn||performance.now()<ignoreTap)return;
+ const p=hit?Math.hypot(hit.x-e.clientX,hit.y-e.clientY)<10&&hit.poi:placeAt(e.clientX,e.clientY);
+ if(!p)return;
+ e.stopPropagation();openVenue(p)
+});
+function closeVenue(){
+ if(!selection)return;
+ selection.abort.abort();selection=null;venue.hidden=true;$('venueCover').replaceChildren();
+ if(oldFocus?.isConnected)oldFocus.focus({preventScroll:true})
+}
+venue.addEventListener('click',e=>{e.stopPropagation();if(e.target===venue||e.target===$('venueClose'))closeVenue()});
+document.addEventListener('keydown',e=>{
+ if(venue.hidden)return;
+ if(e.key==='Escape'){e.stopImmediatePropagation();closeVenue()}
+ if(e.key==='Tab'){
+  const links=venue.querySelectorAll('button,a[href]'),first=links[0],last=links[links.length-1];
+  if(e.shiftKey&&document.activeElement===first||!e.shiftKey&&document.activeElement===last){e.preventDefault();(e.shiftKey?last:first).focus()}
+ }
+},true);
+function publicLink(s){
+ try{
+  if(!s)return '';
+  const u=new URL(/^www\./i.test(s)?'https://'+s:s);
+  if(!/^https?:$/.test(u.protocol)||u.username||u.password||u.port||!/^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(u.hostname)||/\.(local|internal|localhost)$/i.test(u.hostname))return '';
+  return u.href
+ }catch{return ''}
+}
+function venueLink(target,label,url){
+ if(!url)return;
+ const a=document.createElement('a');a.textContent=label;a.href=url;
+ if(!url.startsWith('tel:')){a.target='_blank';a.rel='noopener noreferrer'}
+ target.appendChild(a)
+}
+function details(s,status){
+ if(selection!==s)return;
+ const t=s.tags||{},l=s.local||{},address=[t['addr:street'],t['addr:housenumber']].filter(Boolean).join(' ');
+ const street=l.addr||[address||t['addr:place'],t['addr:city']].filter(Boolean).join(', ');
+ const phone=String(t['contact:phone']||t.phone||l.phone||t['contact:mobile']||'').split(';')[0].trim();
+ const hours=t.opening_hours||l.hours,site=l.website||publicLink(t.website||t['contact:website']||t.url);
+ const menu=l.menu||publicLink(t['website:menu']||t['menu:url']||t.menu||t['contact:menu']);
+ const q=encodeURIComponent(s.title+' '+(street||s.lat+' '+s.lon)),search='https://www.google.com/search?q='+q;
+ setText('venueAddress',street||s.lat+'°, '+s.lon+'°');
+ const facts=$('venueFacts'),actions=$('venueActions'),source=$('venueSource');
+ facts.replaceChildren();actions.replaceChildren();source.replaceChildren();
+ function fact(label,v,link){
+  if(!v)return;
+  const row=document.createElement('div'),b=document.createElement('b');b.textContent=label;row.appendChild(b);
+  if(link)venueLink(row,v,link);else row.append(v);facts.appendChild(row)
+ }
+ if(t.cuisine){
+  const words=new Map(Object.entries({bavarian:'Bayerisch',regional:'Regional',italian:'Italienisch',german:'Deutsch',mexican:'Mexikanisch',asian:'Asiatisch',chinese:'Chinesisch',coffee_shop:'Kaffee',cake:'Kuchen',greek:'Griechisch',japanese:'Japanisch',indian:'Indisch',vietnamese:'Vietnamesisch',thai:'Thailändisch',french:'Französisch'}));
+  fact('Küche',t.cuisine.split(';').map(k=>words.get(k)||k.replace(/_/g,' ')).join(' · '))
+ }
+ fact('Öffnungszeiten',hours==='24/7'?'Rund um die Uhr':hours&&hours.replace(/\b(Tu|We|Th|Su|off)\b/g,d=>({Tu:'Di',We:'Mi',Th:'Do',Su:'So',off:'geschlossen'})[d]).replace(/;\s*/g,'\n'));
+ const tel=phone.replace(/[\s()\-./]/g,'');
+ fact('Telefon',phone,/^\+?\d{4,18}$/.test(tel)?'tel:'+tel:'');
+ venueLink(actions,'Google Maps öffnen','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(s.title+' '+(street&&(l.addr||t['addr:city'])?street:s.lat+','+s.lon)));
+ venueLink(actions,menu?'Speisekarte':'Speisekarte suchen',menu||search+'+Speisekarte');
+ venueLink(actions,'Website',site);
+ if(!s.hasImage)venueLink(actions,'Fotos suchen',search+'&tbm=isch');
+ if(!hours||!phone)venueLink(actions,'Zeiten & Kontakt suchen',search+'+Öffnungszeiten+Telefon');
+
+ if(s.osm)venueLink(source,'OpenStreetMap ↗',s.osm);
+ if(s.local)venueLink(source,'Anbieterangaben ↗',l.website);
+ if(s.hasImage){
+  venueLink(source,'Bildquelle ↗',s.credit);
+  if(s.author&&s.commons===s.credit){source.append(' · '+s.author+' · Bildausschnitt ');venueLink(source,s.license,s.licenseURL)}
+ }
+ setText('venueStatus',status||(!hours||!phone?'Einzelne Angaben fehlen. Bitte beim Lokal prüfen.':'Zeiten können an Feiertagen abweichen.'))
+}
+async function requestVenue(s,url,accept='application/json'){
+ const ac=new AbortController(),cancel=()=>ac.abort(),timer=setTimeout(cancel,7500);
+ s.abort.signal.addEventListener('abort',cancel);
+ try{
+  const r=await fetch(url,{headers:{Accept:accept},signal:ac.signal,credentials:'omit',referrerPolicy:'no-referrer'});
+  if(!r.ok)throw Error('HTTP');return await r.json()
+ }finally{clearTimeout(timer);s.abort.signal.removeEventListener('abort',cancel)}
+}
+async function lookupOSM(s){
+ // Nur der markierte Betrieb. Name als SPARQL-String, Position aus der Kachel.
+ if(!s.name||s.name.length>150)return [];
+ const query=`PREFIX k: <https://www.openstreetmap.org/wiki/Key:>
+PREFIX geo: <http://www.opengis.net/ont/geosparql#>
+PREFIX geof: <http://www.opengis.net/def/function/geosparql/>
+SELECT ?id ?point ?key ?value WHERE {
+?id k:name ${JSON.stringify(s.name)}; k:amenity ?kind; (geo:hasCentroid|geo:hasGeometry)/geo:asWKT ?point; ?key ?value .
+FILTER(geof:distance(?point,"POINT(${s.lon} ${s.lat})"^^geo:wktLiteral)<0.05)
+FILTER(STRSTARTS(STR(?key),STR(k:)))
+} LIMIT 180`;
+ const data=await requestVenue(s,'https://qlever.dev/api/osm-planet?query='+encodeURIComponent(query),'application/sparql-results+json');
+ const found=new Map();
+ for(const r of data.results.bindings){
+  const m=r.id.value.match(/^https:\/\/www\.openstreetmap\.org\/(node|way|relation)\/(\d+)$/);
+  const c=r.point.value.match(/^POINT\s*\(\s*([-+.\d]+)\s+([-+.\d]+)\s*\)$/i);
+  if(!m||!c)continue;
+  const item=found.get(m[0])||{id:Number(m[2]),type:m[1],lat:+c[2],lon:+c[1],tags:Object.create(null)};
+  item.tags[r.key.value.split('/Key:')[1]]=r.value.value;found.set(m[0],item)
+ }
+ return Array.from(found.values()).filter(a=>['cafe','restaurant','fast_food'].includes(a.tags.amenity))
+}
+async function findVenue(s){
+ const cached=venueCache.get(s.key);
+ if(cached&&Date.now()-cached.time<900000)return cached.item;
+ const query='[out:json][timeout:6];nwr(around:45,'+s.lat+','+s.lon+')["amenity"~"^(cafe|restaurant|fast_food)$"];out center;';
+ let elements;
+ try{elements=await lookupOSM(s)}catch{}
+ if(selection!==s)return;
+ if(!elements?.length){
+  const data=await requestVenue(s,'https://overpass.private.coffee/api/interpreter?data='+encodeURIComponent(query));
+  if(!data?.elements||data.remark)throw Error('Daten nicht verfügbar');
+  elements=data.elements
+ }
+ const list=[];
+ for(const a of elements){
+  const t=a.tags||{},c=a.center||a;
+  const d=Math.hypot((c.lat-s.lat)*111320,(c.lon-s.lon)*111320*Math.cos(s.lat*rad));
+  if(!norm(s.name)||![t.name,t['name:de'],t.brand,t.operator,t.alt_name].some(n=>n&&norm(n)===norm(s.name))||!(d<46))continue;
+  if(!/^(node|way|relation)$/.test(a.type)||!Number.isSafeInteger(a.id))continue;
+  list.push({t,d,url:'https://www.openstreetmap.org/'+a.type+'/'+a.id})
+ }
+ list.sort((a,b)=>a.d-b.d);
+ const item=list.length&&(!list[1]||list[1].d-list[0].d>4)?list[0]:null;
+ if(venueCache.size>=60)venueCache.delete(venueCache.keys().next().value);
+ venueCache.set(s.key,{item,time:Date.now()});return item
+}
+function loadVenuePhoto(s,url,credit){
+ if(selection!==s||s.hasImage||!url||!url.startsWith('https://')||s.tried.has(url))return;
+ s.tried.add(url);
+ const image=new Image();image.alt=s.title;image.referrerPolicy='no-referrer';image.decoding='async';
+ image.onload=()=>{
+  if(selection!==s||s.hasImage||image.naturalWidth<100||image.naturalHeight<60)return;
+  s.hasImage=true;s.credit=credit;
+  $('venueCover').replaceChildren(image);$('venueCover').hidden=false;
+  const thumb=document.createElement('canvas'),g=thumb.getContext('2d');
+  if(g){
+   thumb.width=320;thumb.height=Math.max(1,Math.min(480,Math.round(320*image.naturalHeight/image.naturalWidth)));
+   g.drawImage(image,0,0,thumb.width,thumb.height);
+   venuePhoto={xy:s.xy,image:thumb,building:null,checked:new WeakSet()};previousScene=backdrop=null
+  }
+  details(s,s.pending?'Suche vor Ort …':'')
+ };
+ image.src=url
+}
+async function linkedPhoto(s){
+ const t=s.tags||{},raw=t.image||t.wikimedia_commons||'';
+ let file=/^File:/i.test(raw)?raw.slice(5):'';
+ const direct=publicLink(raw);
+ if(direct){
+  const u=new URL(direct);
+  if(u.hostname==='commons.wikimedia.org'&&u.pathname.startsWith('/wiki/File:'))file=decodeURIComponent(u.pathname.slice(11));
+  else if(/\.(jpe?g|png|webp|avif)$/i.test(u.pathname))loadVenuePhoto(s,direct,direct)
+ }
+ if(!file&&/^Q\d+$/.test(t.wikidata)){
+  const data=await requestVenue(s,'https://www.wikidata.org/w/api.php?action=wbgetclaims&property=P18&format=json&origin=*&entity='+t.wikidata);
+  file=data.claims?.P18?.find(c=>c.rank!=='deprecated')?.mainsnak?.datavalue?.value
+ }
+ if(file&&selection===s){
+  const f=encodeURIComponent(file.replace(/ /g,'_'));
+  const credit='https://commons.wikimedia.org/wiki/File:'+f;
+  loadVenuePhoto(s,'https://commons.wikimedia.org/wiki/Special:FilePath/'+f+'?width=640',credit);
+  const meta=await requestVenue(s,'https://commons.wikimedia.org/w/api.php?action=query&prop=imageinfo&iiprop=extmetadata&format=json&origin=*&titles=File:'+f);
+  if(selection!==s||s.credit&&s.credit!==credit)return;
+  const info=Object.values(meta.query.pages)[0]?.imageinfo?.[0]?.extmetadata;
+  const plain=v=>String(v||'').replace(/<[^>]*>/g,'').replace(/&amp;/g,'&').trim().slice(0,150);
+  s.author=plain(info?.Artist?.value);s.license=plain(info?.LicenseShortName?.value);
+  s.licenseURL=publicLink(info?.LicenseUrl?.value);s.commons=credit;
+  if(s.hasImage)details(s)
+ }
+}
+// Metadaten direkt von der verlinkten Website lesen, falls der Anbieter CORS zulässt.
+// Nur Text und geprüfte URLs übernehmen. Keine fremden Skripte oder HTML einfügen.
+async function enrichSite(s){
+ const tags=s.tags,site=publicLink(tags.website||tags['contact:website']||tags.url);
+ if(!site.startsWith('https://')||selection!==s)return;
+ const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),5500);
+ s.abort.signal.addEventListener('abort',()=>ctl.abort(),{once:true});
+ try{
+  const r=await fetch(site,{mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',signal:ctl.signal});
+  if(!r.ok||!r.body||!r.headers.get('content-type')?.includes('text/html'))return;
+  const reader=r.body.getReader(),decoder=new TextDecoder();let html='';
+  while(html.length<300000){const chunk=await reader.read();if(chunk.done)break;html+=decoder.decode(chunk.value,{stream:true})}
+  reader.cancel().catch(()=>{});
+  if(s!==selection)return;
+  function absolute(value){
+   if(typeof value!=='string'||!value.trim())return '';
+   try{return publicLink(new URL(value.replace(/&amp;/g,'&'),r.url).href)}catch{return ''}
+  }
+  for(const a of html.match(/<meta\b[^>]{1,2048}>/gi)||[]){
+   if(!/(?:property|name)\s*=\s*["'](?:og:image|twitter:image)["']/i.test(a))continue;
+   const photo=absolute(a.match(/content\s*=\s*["']([^"']+)/i)?.[1]);
+   if(photo)loadVenuePhoto(s,photo,site)
+  }
+  for(const m of html.matchAll(/<script\b[^>]{0,600}type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)){
+   let root;try{root=JSON.parse(m[1])}catch{continue}
+   for(const a of [].concat(root?.['@graph']||root)){
+    if(!a||!s.name||norm(a.name)!==norm(s.name))continue;
+    if(typeof a.telephone==='string'&&!tags.phone)tags.phone=a.telephone;
+    if(!tags.opening_hours&&a.openingHours)tags.opening_hours=[].concat(a.openingHours).filter(h=>typeof h==='string').join('; ');
+    if(!tags['website:menu'])tags['website:menu']=absolute(a.hasMenu?.url||a.hasMenu||a.menu);
+    const img=Array.isArray(a.image)?a.image[0]:a.image;
+    loadVenuePhoto(s,absolute(img?.url||img),site)
+   }
+  }
+  if(!tags['website:menu']){
+   const href=html.match(/<a\b[^>]{0,400}href=["']([^"']{0,400}(?:speisekarte|food-menu|\/menu\b)[^"']{0,200})["']/i)?.[1];
+   tags['website:menu']=absolute(href)
+  }
+  details(s)
+ }finally{clearTimeout(timer)}
+}
+async function openVenue(p){
+ const xy=p.xy,lat=(Math.atan(Math.sinh(Math.PI*(1-2*xy[1]/N)))/rad).toFixed(6),lon=(((xy[0]/N*360)%360+360)%360-180).toFixed(6);
+ const title=p.raw||kinds[p.k],record=records.get(norm(title));
+ const local=record&&Math.hypot((lat-record.lat)*111320,(lon-record.lon)*111320*Math.cos(lat*rad))<25?record:null;
+ selection?.abort.abort();
+ venuePhoto=null;previousScene=backdrop=null;
+ const s=selection={xy,lat,lon,title,name:p.raw,local,key:lat+','+lon+title,abort:new AbortController(),tried:new Set(),pending:true};
+ oldFocus=document.activeElement;showPanel(false);venue.hidden=false;venue.firstElementChild.scrollTop=0;
+ $('venueCover').hidden=true;$('venueCover').replaceChildren();$('venueClose').focus({preventScroll:true});
+ setText('venueTitle',title);setText('venueKind',kinds[p.k]);
+ details(s,'Suche vor Ort …');
+ if(local?.photo)loadVenuePhoto(s,local.photo,local.website);
+ try{
+  const item=await findVenue(s);if(selection!==s)return;
+  s.pending=false;
+  if(!item){details(s,local?'Angaben von der Website des Lokals.':'Kein eindeutiger Treffer. Über die Suche findest du weitere Angaben.');return}
+  s.tags={...item.t};s.osm=item.url;details(s);
+  linkedPhoto(s).catch(()=>{});if(!local?.photo)enrichSite(s).catch(()=>{})
+ }catch{
+  s.pending=false;details(s,local?'Live-Abfrage nicht verfügbar. Angaben von der Website des Lokals.':'Live-Abfrage nicht verfügbar. Bitte die Suchlinks verwenden.')
+ }
+}
+function containsVenue(r,xy){
+ let inside=false;
+ for(let i=0,j=r.length-1;i<r.length;j=i++){
+  const a=r[i],b=r[j];
+  if((a[1]>xy[1])!==(b[1]>xy[1])&&xy[0]<(b[0]-a[0])*(xy[1]-a[1])/(b[1]-a[1])+a[0])inside=!inside
+ }
+ return inside
+}
+function matchBuilding(groups){
+ const v=venuePhoto;
+ for(const rows of groups){
+  if(v.checked.has(rows))continue;
+  v.checked.add(rows);
+  const b=tileBounds(rows);
+  for(let i=0;i<rows.length;i++){
+   const j=i*4;
+   if(rows[i][0]!==0||Math.abs(b[j]-v.xy[0])>b[j+2]||Math.abs(b[j+1]-v.xy[1])>b[j+3])continue;
+   const ring=rows[i][3];
+   if(containsVenue(ring,v.xy)){
+    if(v.building&&v.building!==ring){v.ambiguous=true;return}
+    v.building=ring
+   }
+  }
+ }
+}
+function paintPhoto(points){
+ const img=venuePhoto.image;
+ let x=Infinity,y=Infinity,u=-Infinity,v=-Infinity;
+ for(const p of points){x=Math.min(x,p[0]);y=Math.min(y,p[1]);u=Math.max(u,p[0]);v=Math.max(v,p[1])}
+ if(u-x<10||v-y<8||u-x>W*2||v-y>H*2)return;
+ const f=Math.max((u-x)/img.width,(v-y)/img.height);
+ ctx.save();ctx.beginPath();for(const p of points)ctx.lineTo(...p);ctx.closePath();ctx.clip();
+ ctx.globalAlpha=.89;ctx.drawImage(img,(x+u-img.width*f)/2,(y+v-img.height*f)/2,img.width*f,img.height*f);
+ ctx.restore()
+}
+function paintFront(house,D){
+ const [a,,,roof,foot]=house;let face=null,span=0;
+ for(let i=0;i<a.length;i++){
+  const j=(i+1)%a.length,[x,z]=a[i],[u,v]=a[j];
+  if((u-x)*(D+z)-(v-z)*x>=0)continue;
+  const w=Math.abs(roof[j][0]-roof[i][0]);
+  if(w>span){face=[roof[i],roof[j],foot[j],foot[i]];span=w}
+ }
+ if(face)paintPhoto(face)
 }
 // WebGL 1. Keine Texturen, kein Tiefenpuffer, ein zusammenhängender
 // Dreiecks-Stream in derselben Malreihenfolge wie im Canvas-Renderer.
@@ -1453,6 +1797,8 @@ function draw(groups){
    grid(n,offset,n,310);if(n>=offset)grid(-300,n,300,n)
   }ctx.stroke()
  }
+ if(infoOn&&venuePhoto)matchBuilding(groups);
+ const photoRing=infoOn&&venuePhoto&&!venuePhoto.ambiguous?venuePhoto.building:null;
  let names=[],houses=[],roads=[],best=Infinity,label='';
   // Konservative Projektion der umschließenden Rechtecke, mit Rundungsreserve.
  const ac=Math.abs(cos),as=Math.abs(sin),halfX=W/2/ppm+10,halfZ=H/2/ppm+10,side=W/F*.55;
@@ -1491,7 +1837,7 @@ function draw(groups){
     const p=toView(line[0]);
     if(overview||p[1]>-D*.6&&p[1]<225){
      const [x,y]=project(p);
-     if(x>10&&x<W-10&&y>12&&y<H-25)points.push({x,y,k:w,name,d:p[0]*p[0]+p[1]*p[1]})
+     if(x>10&&x<W-10&&y>12&&y<H-25)points.push({x,y,k:w,name,xy:line[0],raw:name,d:p[0]*p[0]+p[1]*p[1]})
     }
    }
    continue
@@ -1524,7 +1870,7 @@ function draw(groups){
     roads.push([x,z,u,v,dz/l,-dx/l,w])
    }
   }else if(k===0){
-   if(overview){poly(a.map(p=>project(p)),sci?(w>12?"#322063":"#171943"):"#71889b",sci?(w>12?"#ff70c2":"#6075e8"):"#9daebb");continue}
+   if(overview){poly(a.map(p=>project(p)),sci?(w>12?"#322063":"#171943"):"#71889b",sci?(w>12?"#ff70c2":"#6075e8"):"#9daebb");if(line===photoRing)paintPhoto(a.map(p=>project(p)));continue}
    if(z1<-4||z0<0&&x0<4&&x1>-4)continue;
    houses.push([a,Math.min(w,75),name,(z0+z1)*.5+Math.abs(x0+x1)*.13,x0,x1,z0,z1,line])
   }else poly(clip(a).map(p=>project(p)),sci?(k===3?'#112974':'#103450'):k===3?'#154566':'#18453f')
@@ -1644,7 +1990,13 @@ function drawHouses(houses,addresses,project,clip,poly,D,F,sky,cam){
  }
  if(visibleIds)for(const p of byScreen)p.visible=visibleIds[p.order]&&!p.hidden;
  usedGL=false;
- if(!accelerated(visible,D,F,sky,cam,poly))paintCanvas(visible,D,F,sky,cam,poly)
+ const idx=infoOn&&venuePhoto?.building&&!venuePhoto.ambiguous?visible.findIndex(v=>v[5]===venuePhoto.building):-1;
+ function batch(list){if(!accelerated(list,D,F,sky,cam,poly))paintCanvas(list,D,F,sky,cam,poly)}
+ if(idx<0)batch(visible);
+ else{
+  batch(visible.slice(idx));paintFront(visible[idx],D);
+  if(idx)batch(visible.slice(0,idx))
+ }
 }
 function paintCanvas(visible,D,F,sky,cam,poly){
  for(let n=visible.length-1;n>=0;n--){
