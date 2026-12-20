@@ -85,7 +85,7 @@ header,aside,#hint{pointer-events:none}
 <body class="clean"><canvas id="view" tabindex="0" role="button" aria-label="Bedienelemente ein- oder ausblenden" aria-controls="volume controls" aria-expanded="false"></canvas>
 <header class="panel"><small id="state">DEMO · AACHEN</small><h1 id="street">Jakobstraße</h1><div id="accSource"></div><div id="msg" role="status"></div><div id="tempo"></div><div id="rev"></div></header>
 <aside class="panel"><svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="19" fill="none" stroke="#516273"/><g id="needle"><path d="M20 3L26 20H14Z" fill="#71edd7"/><path d="M20 37L26 20H14Z" fill="#7790a3"/></g></svg><span id="dir"></span></aside>
-<div id="hint">Nur im Stand bedienen. Karte von OpenFreeMap. Beim Antippen eines Lokals werden externe Daten und Bilder geladen.</div>
+<div id="hint">Nur im Stand bedienen. Karte von OpenFreeMap. Info lädt Fotos sichtbarer Lokale online und übermittelt deren Namen und Kartenposition.</div>
 <nav id="controls"><button id="gps"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 0V4M12 20V24M0 12H4M20 12H24"/></svg><span id="action">GPS starten</span></button><button id="mode" aria-pressed="false">Vogelperspektive</button><button id="sci" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 2L22 20L12 16L2 20Z M12 9V16"/></svg><span id="sciName">Sci-Fi</span></button><button id="motor" aria-pressed="false">BMW-Sound</button><button id="info" aria-pressed="false">Info</button></nav><button id="center" hidden>Zentrieren</button>
 <div id="volume" class="panel" hidden><details id="setup" open><summary id="settingTitle">Motor</summary>
 <label>Klang<select id="sound">
@@ -1016,7 +1016,7 @@ $('info').onclick=()=>{
  $('info').setAttribute('aria-pressed',String(infoOn));
  $('info').textContent=numbersOn?'Info ²':infoOn?'Info ¹':'Info';
  $('info').title=numbersOn?'Orte und Hausnummern · ausschalten':infoOn?'Orte · Hausnummern ergänzen':'Orte anzeigen';
- if(!infoOn){tapZones=[];venuePhoto=null;showPanel(false)}
+ if(!infoOn){tapZones=[];stopPhotos();showPanel(false)}
 };
 mapView.addEventListener('pointerdown',e=>{
  ignoreTap=0;
@@ -1134,6 +1134,7 @@ function drawPlaces(points,addresses){
   markers.push({...p,name});boxes.push(mark);
   if(markers.length>=42)break
  }
+ visibleVenues(markers);
  for(const p of markers){
   const {x,y,k,name}=p;
   const text=name.length>29?name.slice(0,28)+'…':name;
@@ -1142,7 +1143,7 @@ function drawPlaces(points,addresses){
   for(const [a,b] of [[x+10,y-11],[x-10-w,y-11],[x-w/2,y-35],[x-w/2,y+13]]){
    const bounds=box(a,b,w,22);
    if(a<3||a+w>W-3||b<2||b+22>H-20||boxes.some(q=>q.x!==x-11||q.y!==y-11?hit(q,bounds):false))continue;
-   if(k<2)tapZones.push({...bounds,poi:p});
+   if(k<2){p.label=bounds;tapZones.push({...bounds,poi:p})}
    if(!sign(text,a,b,w,false)){ctx.fillStyle='#061425eb';ctx.beginPath();
    if(ctx.roundRect)ctx.roundRect(a,b,w,22,6);else ctx.rect(a,b,w,22);
    ctx.fill();ctx.fillStyle='#fff';ctx.fillText(text,a+7,b+11)}boxes.push(bounds);break
@@ -1150,6 +1151,26 @@ function drawPlaces(points,addresses){
   ctx.beginPath();ctx.arc(x,y,11,0,Math.PI*2);ctx.fillStyle=colors[k];ctx.fill();
   ctx.strokeStyle='#091928';ctx.lineWidth=1.6;ctx.stroke();
   ctx.save();ctx.translate(x-8,y-8);ctx.scale(2/3,2/3);ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=2.3;ctx.stroke(icons[k]);ctx.restore()
+ }
+ // Erst Namen platzieren, dann freien Platz für das Bild nutzen.
+ for(const p of markers){
+  const photo=p.k<2&&p.xy&&photos.get(placeInfo(p).key);
+  if(!photo)continue;
+  const img=photo.image,anchor=p.label||box(p.x-11,p.y-11,22,22);
+  const w=W<600?48:64,h=W<600?32:42;
+  const x=Math.round(clamp(anchor.x+(anchor.w-w)/2,4,W-w-4));
+  let shown=false;
+  for(const off of [-h-2,anchor.h+2]){
+   const y=Math.round(anchor.y+off),bounds=box(x,y,w,h);
+   if(y<4||y+h>H-20||boxes.some(q=>hit(q,bounds)))continue;
+   const f=Math.min(img.width/w,img.height/h),sw=f*w,sh=f*h;
+   ctx.save();ctx.beginPath();
+   if(ctx.roundRect)ctx.roundRect(x,y,w,h,7);else ctx.rect(x,y,w,h);
+   ctx.clip();ctx.drawImage(img,(img.width-sw)/2,(img.height-sh)/2,sw,sh,x,y,w,h);
+   ctx.strokeStyle=colors[p.k];ctx.lineWidth=2;ctx.stroke();ctx.restore();
+   boxes.push(bounds);tapZones.push({...bounds,poi:p});shown=true;break
+  }
+  if(!shown)photoMarker(img,p.x,p.y)
  }
  ctx.restore()
  if(numbersOn)drawNumbers(addresses,boxes,hit)
@@ -1207,8 +1228,8 @@ function drawNumbers(addresses,boxes,hit){
  }
  ctx.restore()
 }
-// Nur nach Auswahl laden. Der Schlüssel bezeichnet den Ort, unabhängig von der Kamera.
-let tapZones=[],pressedPlace=null,selection=null,venuePhoto=null,oldFocus;
+// Im Infomodus sichtbare Lokale abfragen. Der Schlüssel bezeichnet den Ort, unabhängig von der Kamera.
+let tapZones=[],pressedPlace=null,selection=null,oldFocus;
 const venue=$('venue'),records=new Map(),venueCache=new Map();
 const norm=s=>String(s||'').normalize('NFD').toLowerCase().replace(/ß/g,'ss').replace(/[\u0300-\u036f\s.,&'’_-]/g,'');
 function local(name,lat,lon,addr,phone,hours,domain,menu,photo){
@@ -1245,7 +1266,7 @@ mapView.addEventListener('click',e=>{
 });
 function closeVenue(){
  if(!selection)return;
- selection.abort.abort();selection=null;venue.hidden=true;$('venueCover').replaceChildren();
+ selection.abort.abort();selection=null;schedulePhotos(50);venue.hidden=true;$('venueCover').replaceChildren();
  if(oldFocus?.isConnected)oldFocus.focus({preventScroll:true})
 }
 venue.addEventListener('click',e=>{e.stopPropagation();if(e.target===venue||e.target===$('venueClose'))closeVenue()});
@@ -1316,17 +1337,19 @@ async function requestVenue(s,url,accept='application/json'){
   if(!r.ok)throw Error('HTTP');return await r.json()
  }finally{clearTimeout(timer);s.abort.signal.removeEventListener('abort',cancel)}
 }
-async function lookupOSM(s){
- // Nur der markierte Betrieb. Name als SPARQL-String, Position aus der Kachel.
+async function lookupOSM(s,batch=[s]){
+ // Eine Anfrage für mehrere sichtbare Lokale. Name als SPARQL-String, Position aus der Kachel.
  if(!s.name||s.name.length>150)return [];
+ const values=batch.map(v=>'('+JSON.stringify(v.name)+' "POINT('+v.lon+' '+v.lat+')"^^geo:wktLiteral)').join(' ');
  const query=`PREFIX k: <https://www.openstreetmap.org/wiki/Key:>
 PREFIX geo: <http://www.opengis.net/ont/geosparql#>
 PREFIX geof: <http://www.opengis.net/def/function/geosparql/>
 SELECT ?id ?point ?key ?value WHERE {
-?id k:name ${JSON.stringify(s.name)}; k:amenity ?kind; (geo:hasCentroid|geo:hasGeometry)/geo:asWKT ?point; ?key ?value .
-FILTER(geof:distance(?point,"POINT(${s.lon} ${s.lat})"^^geo:wktLiteral)<0.05)
+VALUES (?name ?origin) { ${values} }
+?id k:name ?name; k:amenity ?kind; (geo:hasCentroid|geo:hasGeometry)/geo:asWKT ?point; ?key ?value .
+FILTER(geof:distance(?point,?origin)<0.05)
 FILTER(STRSTARTS(STR(?key),STR(k:)))
-} LIMIT 180`;
+} LIMIT ${batch.length*180}`;
  const data=await requestVenue(s,'https://qlever.dev/api/osm-planet?query='+encodeURIComponent(query),'application/sparql-results+json');
  const found=new Map();
  for(const r of data.results.bindings){
@@ -1350,6 +1373,9 @@ async function findVenue(s){
   if(!data?.elements||data.remark)throw Error('Daten nicht verfügbar');
   elements=data.elements
  }
+ return chooseVenue(s,elements)
+}
+function chooseVenue(s,elements){
  const list=[];
  for(const a of elements){
   const t=a.tags||{},c=a.center||a;
@@ -1361,26 +1387,160 @@ async function findVenue(s){
  list.sort((a,b)=>a.d-b.d);
  const item=list.length&&(!list[1]||list[1].d-list[0].d>4)?list[0]:null;
  if(venueCache.size>=60)venueCache.delete(venueCache.keys().next().value);
- venueCache.set(s.key,{item,time:Date.now()});return item
+ if(item||s.abort)venueCache.set(s.key,{item,time:Date.now()});return item
+}
+// Kleine Vorschaubilder und letzte Suchergebnisse behalten. Bei Kamerabewegungen
+// die Warteliste aus den aktuell sichtbaren Markierungen neu bilden.
+const photos=new Map(),wanted=new Map(),running=new Map(),retryPhoto=new Map();
+const ringPhotos=new Map(),photoKeys=new WeakMap();
+let queryController=null,nextQuery=0,queueTimer=0,queueDue=0;
+function venueInfo(p){
+ const xy=p.xy,lat=(Math.atan(Math.sinh(Math.PI*(1-2*xy[1]/N)))/rad).toFixed(6),lon=(((xy[0]/N*360)%360+360)%360-180).toFixed(6);
+ const title=p.raw||kinds[p.k],record=records.get(norm(title));
+ const local=record&&Math.hypot((lat-record.lat)*111320,(lon-record.lon)*111320*Math.cos(lat*rad))<25?record:null;
+ return {xy,lat,lon,title,name:p.raw,local,key:lat+','+lon+title}
+}
+function placeInfo(p){
+ if(!photoKeys.has(p.xy))photoKeys.set(p.xy,venueInfo(p));
+ return photoKeys.get(p.xy)
+}
+function currentVenue(s){
+ return selection===s||s.auto&&infoOn&&!s.abort.signal.aborted&&wanted.has(s.key)
+}
+function cover(s,entry){
+ if(selection!==s)return;
+ const image=new Image();image.referrerPolicy='no-referrer';image.alt=s.title;image.src=entry.url;
+ image.onerror=()=>{if(selection===s){const c=entry.image;c.style.cssText='width:100%;display:block';$('venueCover').replaceChildren(c)}};
+ $('venueCover').replaceChildren(image);$('venueCover').hidden=false;
+ Object.assign(s,entry.rights,{hasImage:true,credit:entry.credit})
+}
+function rememberImage(s,img,url,credit){
+ if(!currentVenue(s)||s.hasImage)return;
+ const thumb=document.createElement('canvas'),g=thumb.getContext('2d');
+ if(!g)return;
+ const scale=Math.min(320/img.naturalWidth,256/img.naturalHeight,1);
+ thumb.width=Math.max(1,Math.round(img.naturalWidth*scale));thumb.height=Math.max(1,Math.round(img.naturalHeight*scale));
+ g.drawImage(img,0,0,thumb.width,thumb.height);
+ s.hasImage=true;s.credit=credit;
+ const entry={xy:s.xy,image:thumb,url,credit,rights:{},matches:new WeakMap()};
+ photos.delete(s.key);photos.set(s.key,entry);
+ if(photos.size>48){
+  for(const key of photos.keys())if(!wanted.has(key)&&key!==selection?.key){photos.delete(key);break}
+ }
+ updateRights(s);
+ previousScene=backdrop=null;
+ if(selection?.key===s.key){cover(selection,entry);details(selection,selection.pending?'Suche vor Ort …':'')}
+}
+function updateRights(s){
+ const entry=photos.get(s.key);
+ if(!entry||s.commons!==entry.credit)return;
+ const {author,license,licenseURL,commons}=s;
+ entry.rights={author,license,licenseURL,commons};
+ if(selection?.key===s.key){Object.assign(selection,entry.rights);details(selection)}
 }
 function loadVenuePhoto(s,url,credit){
- if(selection!==s||s.hasImage||!url||!url.startsWith('https://')||s.tried.has(url))return;
+ if(!currentVenue(s)||s.hasImage||!url?.startsWith('https://')||s.tried.has(url)||s.tried.size>=4)return;
  s.tried.add(url);
- const image=new Image();image.alt=s.title;image.referrerPolicy='no-referrer';image.decoding='async';
- image.onload=()=>{
-  if(selection!==s||s.hasImage||image.naturalWidth<100||image.naturalHeight<60)return;
-  s.hasImage=true;s.credit=credit;
-  $('venueCover').replaceChildren(image);$('venueCover').hidden=false;
-  const thumb=document.createElement('canvas'),g=thumb.getContext('2d');
-  if(g){
-   thumb.width=320;thumb.height=Math.max(1,Math.min(480,Math.round(320*image.naturalHeight/image.naturalWidth)));
-   g.drawImage(image,0,0,thumb.width,thumb.height);
-   venuePhoto={xy:s.xy,image:thumb,building:null,checked:new WeakSet()};previousScene=backdrop=null
-  }
-  details(s,s.pending?'Suche vor Ort …':'')
- };
- image.src=url
+ const fetchOne=()=>new Promise(resolve=>{
+  if(!currentVenue(s)||s.hasImage){resolve();return}
+  const img=new Image();img.referrerPolicy='no-referrer';img.decoding='async';
+  const end=()=>{clearTimeout(timer);img.onload=img.onerror=null;s.abort.signal.removeEventListener('abort',cancel);resolve()};
+  const cancel=()=>{end();img.removeAttribute('src')};
+  const timer=setTimeout(cancel,9000);s.abort.signal.addEventListener('abort',cancel,{once:true});
+  img.onerror=end;
+  img.onload=()=>{
+   try{if(img.naturalWidth>=100&&img.naturalHeight>=60)rememberImage(s,img,url,credit)}finally{end()}
+  };
+  img.src=url
+ });
+ s.images=(s.images||Promise.resolve()).then(fetchOne).catch(()=>{});
+ return s.images
 }
+function stopPhotos(){
+ clearTimeout(queueTimer);queueTimer=0;wanted.clear();ringPhotos.clear();
+ queryController?.abort();
+ for(const s of running.values())s.abort.abort()
+}
+function visibleVenues(markers){
+ if(!infoOn||document.hidden)return;
+ const before=new Set(wanted.keys());wanted.clear();
+ for(const p of markers){
+  if(p.k>1||!p.raw||!p.xy)continue;
+  const v=placeInfo(p);wanted.set(v.key,v);
+  if(!before.has(v.key)&&photos.has(v.key))previousScene=backdrop=null
+ }
+ for(const s of running.values())if(!wanted.has(s.key))s.abort.abort();
+ if(before.size!==wanted.size||Array.from(wanted.keys()).some(k=>!before.has(k)))schedulePhotos(70)
+}
+function schedulePhotos(delay){
+ if(!infoOn||document.hidden||!wanted.size)return;
+ const due=performance.now()+delay;
+ if(queueTimer&&queueDue<=due+5)return;
+ clearTimeout(queueTimer);queueDue=due;
+ queueTimer=setTimeout(()=>{queueTimer=0;pumpPhotos()},delay)
+}
+function deferPhoto(v,ms){
+ retryPhoto.set(v.key,Date.now()+ms);
+ if(retryPhoto.size>200)retryPhoto.delete(retryPhoto.keys().next().value)
+}
+async function autoImage(v,item){
+ const s={...v,auto:true,abort:new AbortController(),tried:new Set(),tags:{...item?.t}};
+ running.set(v.key,s);
+ try{
+  if(v.local?.photo)await loadVenuePhoto(s,v.local.photo,v.local.website);
+  if(!s.hasImage&&(item||v.local)&&currentVenue(s)){
+   if(v.local&&!s.tags.website)s.tags.website=v.local.website;
+   await linkedPhoto(s).catch(()=>{});await s.images;
+   if(!s.hasImage&&currentVenue(s)){await enrichSite(s).catch(()=>{});await s.images}
+  }
+  if(!s.hasImage&&currentVenue(s))deferPhoto(v,90000)
+ }finally{
+  running.delete(v.key);schedulePhotos(30)
+ }
+}
+async function queryPhotos(batch){
+ const controller=queryController=new AbortController();
+ nextQuery=performance.now()+1450;
+ try{
+  let elements;
+  const req={...batch[0],abort:controller};
+  try{elements=await lookupOSM(req,batch)}catch{}
+  if(!controller.signal.aborted&&!elements?.length&&batch.some(v=>wanted.has(v.key))){
+   const parts=batch.map(v=>'nwr(around:45,'+v.lat+','+v.lon+')["amenity"~"^(cafe|restaurant|fast_food)$"];').join('');
+   const data=await requestVenue(req,'https://overpass.private.coffee/api/interpreter?data='+encodeURIComponent('[out:json][timeout:6];('+parts+');out center;'));
+   if(!data.elements||data.remark)throw Error('Keine Antwort');
+   elements=data.elements
+  }
+  if(controller.signal.aborted||!elements)return;
+  for(const v of batch){
+   const item=chooseVenue(v,elements);
+   if(!item)deferPhoto(v,180000)
+  }
+ }catch{
+  if(!controller.signal.aborted)for(const v of batch)deferPhoto(v,30000)
+ }finally{queryController=null;schedulePhotos(20)}
+}
+function pumpPhotos(){
+ if(!infoOn||document.hidden||!wanted.size)return;
+ const batch=[],now=Date.now();let retryAt=Infinity;
+ for(const v of wanted.values()){
+  if(photos.has(v.key)||running.has(v.key)||selection?.key===v.key)continue;
+  const until=retryPhoto.get(v.key);
+  if(until>now){retryAt=Math.min(retryAt,until);continue}
+  const rec=venueCache.get(v.key),item=rec&&now-rec.time<900000?rec.item:null;
+  if(v.local?.photo||item){
+   if(running.size<3)autoImage(v,item);
+  }else if(batch.length<6&&v.name.length<=100)batch.push(v)
+ }
+ if(batch.length&&!queryController){
+  const wait=nextQuery-performance.now();
+  if(wait<=0)queryPhotos(batch);else schedulePhotos(wait)
+ }else if(Number.isFinite(retryAt)&&!running.size&&!queryController)schedulePhotos(Math.max(100,retryAt-now))
+}
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden)stopPhotos();
+ else{previousScene=backdrop=null}
+});
 async function linkedPhoto(s){
  const t=s.tags||{},raw=t.image||t.wikimedia_commons||'';
  let file=/^File:/i.test(raw)?raw.slice(5):'';
@@ -1394,16 +1554,16 @@ async function linkedPhoto(s){
   const data=await requestVenue(s,'https://www.wikidata.org/w/api.php?action=wbgetclaims&property=P18&format=json&origin=*&entity='+t.wikidata);
   file=data.claims?.P18?.find(c=>c.rank!=='deprecated')?.mainsnak?.datavalue?.value
  }
- if(file&&selection===s){
+ if(file&&currentVenue(s)){
   const f=encodeURIComponent(file.replace(/ /g,'_'));
   const credit='https://commons.wikimedia.org/wiki/File:'+f;
   loadVenuePhoto(s,'https://commons.wikimedia.org/wiki/Special:FilePath/'+f+'?width=640',credit);
   const meta=await requestVenue(s,'https://commons.wikimedia.org/w/api.php?action=query&prop=imageinfo&iiprop=extmetadata&format=json&origin=*&titles=File:'+f);
-  if(selection!==s||s.credit&&s.credit!==credit)return;
+  if(!currentVenue(s)||s.credit&&s.credit!==credit)return;
   const info=Object.values(meta.query.pages)[0]?.imageinfo?.[0]?.extmetadata;
   const plain=v=>String(v||'').replace(/<[^>]*>/g,'').replace(/&amp;/g,'&').trim().slice(0,150);
   s.author=plain(info?.Artist?.value);s.license=plain(info?.LicenseShortName?.value);
-  s.licenseURL=publicLink(info?.LicenseUrl?.value);s.commons=credit;
+  s.licenseURL=publicLink(info?.LicenseUrl?.value);s.commons=credit;updateRights(s);
   if(s.hasImage)details(s)
  }
 }
@@ -1411,7 +1571,7 @@ async function linkedPhoto(s){
 // Nur Text und geprüfte URLs übernehmen. Keine fremden Skripte oder HTML einfügen.
 async function enrichSite(s){
  const tags=s.tags,site=publicLink(tags.website||tags['contact:website']||tags.url);
- if(!site.startsWith('https://')||selection!==s)return;
+ if(!site.startsWith('https://')||!currentVenue(s))return;
  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),5500);
  s.abort.signal.addEventListener('abort',()=>ctl.abort(),{once:true});
  try{
@@ -1420,7 +1580,7 @@ async function enrichSite(s){
   const reader=r.body.getReader(),decoder=new TextDecoder();let html='';
   while(html.length<300000){const chunk=await reader.read();if(chunk.done)break;html+=decoder.decode(chunk.value,{stream:true})}
   reader.cancel().catch(()=>{});
-  if(s!==selection)return;
+  if(!currentVenue(s))return;
   function absolute(value){
    if(typeof value!=='string'||!value.trim())return '';
    try{return publicLink(new URL(value.replace(/&amp;/g,'&'),r.url).href)}catch{return ''}
@@ -1449,15 +1609,15 @@ async function enrichSite(s){
  }finally{clearTimeout(timer)}
 }
 async function openVenue(p){
- const xy=p.xy,lat=(Math.atan(Math.sinh(Math.PI*(1-2*xy[1]/N)))/rad).toFixed(6),lon=(((xy[0]/N*360)%360+360)%360-180).toFixed(6);
- const title=p.raw||kinds[p.k],record=records.get(norm(title));
- const local=record&&Math.hypot((lat-record.lat)*111320,(lon-record.lon)*111320*Math.cos(lat*rad))<25?record:null;
+ const info=placeInfo(p),{local,title}=info;
  selection?.abort.abort();
- venuePhoto=null;previousScene=backdrop=null;
- const s=selection={xy,lat,lon,title,name:p.raw,local,key:lat+','+lon+title,abort:new AbortController(),tried:new Set(),pending:true};
+ previousScene=backdrop=null;
+ const s=selection={...info,abort:new AbortController(),tried:new Set(),pending:true};
+ const cachedPhoto=photos.get(info.key);
  oldFocus=document.activeElement;showPanel(false);venue.hidden=false;venue.firstElementChild.scrollTop=0;
  $('venueCover').hidden=true;$('venueCover').replaceChildren();$('venueClose').focus({preventScroll:true});
  setText('venueTitle',title);setText('venueKind',kinds[p.k]);
+ if(cachedPhoto)cover(s,cachedPhoto);
  details(s,'Suche vor Ort …');
  if(local?.photo)loadVenuePhoto(s,local.photo,local.website);
  try{
@@ -1465,7 +1625,7 @@ async function openVenue(p){
   s.pending=false;
   if(!item){details(s,local?'Angaben von der Website des Lokals.':'Kein eindeutiger Treffer. Über die Suche findest du weitere Angaben.');return}
   s.tags={...item.t};s.osm=item.url;details(s);
-  linkedPhoto(s).catch(()=>{});if(!local?.photo)enrichSite(s).catch(()=>{})
+  if(!cachedPhoto)linkedPhoto(s).catch(()=>{});if(!local?.photo&&!cachedPhoto)enrichSite(s).catch(()=>{})
  }catch{
   s.pending=false;details(s,local?'Live-Abfrage nicht verfügbar. Angaben von der Website des Lokals.':'Live-Abfrage nicht verfügbar. Bitte die Suchlinks verwenden.')
  }
@@ -1478,25 +1638,40 @@ function containsVenue(r,xy){
  }
  return inside
 }
-function matchBuilding(groups){
- const v=venuePhoto;
- for(const rows of groups){
-  if(v.checked.has(rows))continue;
-  v.checked.add(rows);
-  const b=tileBounds(rows);
-  for(let i=0;i<rows.length;i++){
-   const j=i*4;
-   if(rows[i][0]!==0||Math.abs(b[j]-v.xy[0])>b[j+2]||Math.abs(b[j+1]-v.xy[1])>b[j+3])continue;
-   const ring=rows[i][3];
-   if(containsVenue(ring,v.xy)){
-    if(v.building&&v.building!==ring){v.ambiguous=true;return}
-    v.building=ring
+function matchBuildings(groups){
+ ringPhotos.clear();
+ if(!infoOn||!photos.size)return;
+ for(const [key,v] of photos){
+  if(!wanted.has(key)&&selection?.key!==key)continue;
+  let building=null,ambiguous=false;
+  for(const rows of groups){
+   if(!v.matches.has(rows)){
+    const b=tileBounds(rows),matches=[];
+    for(const c of b.cells){
+     if(c.kind===6||c.kind===7||Math.abs(c.x-v.xy[0])>c.w+1e-9||Math.abs(c.y-v.xy[1])>c.h+1e-9)continue;
+     for(const i of c.ids){
+      const j=i*4;
+      if(rows[i][0]!==0||Math.abs(b[j]-v.xy[0])>b[j+2]+1e-9||Math.abs(b[j+1]-v.xy[1])>b[j+3]+1e-9)continue;
+      const ring=rows[i][3];if(containsVenue(ring,v.xy))matches.push(ring)
+     }
+    }
+    v.matches.set(rows,matches)
+   }
+   for(const ring of v.matches.get(rows)){
+    if(building&&ring!==building)ambiguous=true;
+    building=ring
    }
   }
+  if(building&&!ambiguous&&(!ringPhotos.has(building)||selection?.key===key))ringPhotos.set(building,v.image)
  }
 }
-function paintPhoto(points){
- const img=venuePhoto.image;
+function photoMarker(img,x,y){
+ const side=Math.min(img.width,img.height);
+ ctx.save();ctx.beginPath();ctx.arc(x,y,10,0,Math.PI*2);ctx.clip();
+ ctx.drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,x-10,y-10,20,20);
+ ctx.restore()
+}
+function paintPhoto(points,img){
  let x=Infinity,y=Infinity,u=-Infinity,v=-Infinity;
  for(const p of points){x=Math.min(x,p[0]);y=Math.min(y,p[1]);u=Math.max(u,p[0]);v=Math.max(v,p[1])}
  if(u-x<10||v-y<8||u-x>W*2||v-y>H*2)return;
@@ -1505,7 +1680,7 @@ function paintPhoto(points){
  ctx.globalAlpha=.89;ctx.drawImage(img,(x+u-img.width*f)/2,(y+v-img.height*f)/2,img.width*f,img.height*f);
  ctx.restore()
 }
-function paintFront(house,D){
+function paintFront(house,D,img){
  const [a,,,roof,foot]=house;let face=null,span=0;
  for(let i=0;i<a.length;i++){
   const j=(i+1)%a.length,[x,z]=a[i],[u,v]=a[j];
@@ -1513,7 +1688,7 @@ function paintFront(house,D){
   const w=Math.abs(roof[j][0]-roof[i][0]);
   if(w>span){face=[roof[i],roof[j],foot[j],foot[i]];span=w}
  }
- if(face)paintPhoto(face)
+ if(face)paintPhoto(face,img)
 }
 // WebGL 1. Keine Texturen, kein Tiefenpuffer, ein zusammenhängender
 // Dreiecks-Stream in derselben Malreihenfolge wie im Canvas-Renderer.
@@ -1797,8 +1972,7 @@ function draw(groups){
    grid(n,offset,n,310);if(n>=offset)grid(-300,n,300,n)
   }ctx.stroke()
  }
- if(infoOn&&venuePhoto)matchBuilding(groups);
- const photoRing=infoOn&&venuePhoto&&!venuePhoto.ambiguous?venuePhoto.building:null;
+ matchBuildings(groups);
  let names=[],houses=[],roads=[],best=Infinity,label='';
   // Konservative Projektion der umschließenden Rechtecke, mit Rundungsreserve.
  const ac=Math.abs(cos),as=Math.abs(sin),halfX=W/2/ppm+10,halfZ=H/2/ppm+10,side=W/F*.55;
@@ -1870,7 +2044,7 @@ function draw(groups){
     roads.push([x,z,u,v,dz/l,-dx/l,w])
    }
   }else if(k===0){
-   if(overview){poly(a.map(p=>project(p)),sci?(w>12?"#322063":"#171943"):"#71889b",sci?(w>12?"#ff70c2":"#6075e8"):"#9daebb");if(line===photoRing)paintPhoto(a.map(p=>project(p)));continue}
+   if(overview){poly(a.map(p=>project(p)),sci?(w>12?"#322063":"#171943"):"#71889b",sci?(w>12?"#ff70c2":"#6075e8"):"#9daebb");if(ringPhotos.has(line))paintPhoto(a.map(p=>project(p)),ringPhotos.get(line));continue}
    if(z1<-4||z0<0&&x0<4&&x1>-4)continue;
    houses.push([a,Math.min(w,75),name,(z0+z1)*.5+Math.abs(x0+x1)*.13,x0,x1,z0,z1,line])
   }else poly(clip(a).map(p=>project(p)),sci?(k===3?'#112974':'#103450'):k===3?'#154566':'#18453f')
@@ -1990,13 +2164,15 @@ function drawHouses(houses,addresses,project,clip,poly,D,F,sky,cam){
  }
  if(visibleIds)for(const p of byScreen)p.visible=visibleIds[p.order]&&!p.hidden;
  usedGL=false;
- const idx=infoOn&&venuePhoto?.building&&!venuePhoto.ambiguous?visible.findIndex(v=>v[5]===venuePhoto.building):-1;
  function batch(list){if(!accelerated(list,D,F,sky,cam,poly))paintCanvas(list,D,F,sky,cam,poly)}
- if(idx<0)batch(visible);
- else{
-  batch(visible.slice(idx));paintFront(visible[idx],D);
-  if(idx)batch(visible.slice(0,idx))
+ let end=visible.length;
+ if(ringPhotos.size)for(let i=end-1;i>=0;i--){
+  const house=visible[i],image=ringPhotos.get(house[5]);
+  if(!image)continue;
+  batch(visible.slice(i,end));paintFront(house,D,image);end=i
  }
+ if(end)batch(end===visible.length?visible:visible.slice(0,end))
+
 }
 function paintCanvas(visible,D,F,sky,cam,poly){
  for(let n=visible.length-1;n>=0;n--){
