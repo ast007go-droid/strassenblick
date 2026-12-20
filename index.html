@@ -1276,7 +1276,7 @@ function details(s,status){
  const t=s.tags||{},l=s.local||{},address=[t['addr:street'],t['addr:housenumber']].filter(Boolean).join(' ');
  const street=l.addr||[address||t['addr:place'],t['addr:city']].filter(Boolean).join(', ');
  const phone=String(t['contact:phone']||t.phone||l.phone||t['contact:mobile']||'').split(';')[0].trim();
- const hours=t.opening_hours||l.hours,site=l.website||publicLink(t.website||t['contact:website']||t.url);
+ const hours=l.hours||t.opening_hours,site=l.website||publicLink(t.website||t['contact:website']||t.url);
  const menu=l.menu||publicLink(t['website:menu']||t['menu:url']||t.menu||t['contact:menu']);
  const q=encodeURIComponent(s.title+' '+(street||s.lat+' '+s.lon)),search='https://www.google.com/search?q='+q;
  setText('venueAddress',street||s.lat+'°, '+s.lon+'°');
@@ -1288,10 +1288,10 @@ function details(s,status){
   if(link)venueLink(row,v,link);else row.append(v);facts.appendChild(row)
  }
  if(t.cuisine){
-  const words=new Map(Object.entries({bavarian:'Bayerisch',regional:'Regional',italian:'Italienisch',german:'Deutsch',mexican:'Mexikanisch',asian:'Asiatisch',chinese:'Chinesisch',coffee_shop:'Kaffee',cake:'Kuchen',greek:'Griechisch',japanese:'Japanisch',indian:'Indisch',vietnamese:'Vietnamesisch',thai:'Thailändisch',french:'Französisch'}));
+  const words=new Map(Object.entries({bavarian:'Bayerisch',regional:'Regional',sushi:'Sushi',italian:'Italienisch',german:'Deutsch',mexican:'Mexikanisch',asian:'Asiatisch',chinese:'Chinesisch',coffee_shop:'Kaffee',cake:'Kuchen',greek:'Griechisch',japanese:'Japanisch',indian:'Indisch',vietnamese:'Vietnamesisch',thai:'Thailändisch',french:'Französisch'}));
   fact('Küche',t.cuisine.split(';').map(k=>words.get(k)||k.replace(/_/g,' ')).join(' · '))
  }
- fact('Öffnungszeiten',hours==='24/7'?'Rund um die Uhr':hours&&hours.replace(/\b(Tu|We|Th|Su|off)\b/g,d=>({Tu:'Di',We:'Mi',Th:'Do',Su:'So',off:'geschlossen'})[d]).replace(/;\s*/g,'\n'));
+ fact('Öffnungszeiten · '+(l.hours?'Anbieterangabe':s.siteHours?'Website':'OpenStreetMap'),hours==='24/7'?'Rund um die Uhr':hours&&hours.replace(/\b(Tu|We|Th|Su|PH|off)\b/g,d=>({Tu:'Di',We:'Mi',Th:'Do',Su:'So',PH:'Feiertage',off:'geschlossen'})[d]).replace(/;\s*/g,'\n'));
  const tel=phone.replace(/[\s()\-./]/g,'');
  fact('Telefon',phone,/^\+?\d{4,18}$/.test(tel)?'tel:'+tel:'');
  venueLink(actions,'Google Maps öffnen','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(s.title+' '+(street&&(l.addr||t['addr:city'])?street:s.lat+','+s.lon)));
@@ -1435,7 +1435,7 @@ async function enrichSite(s){
    for(const a of [].concat(root?.['@graph']||root)){
     if(!a||!s.name||norm(a.name)!==norm(s.name))continue;
     if(typeof a.telephone==='string'&&!tags.phone)tags.phone=a.telephone;
-    if(!tags.opening_hours&&a.openingHours)tags.opening_hours=[].concat(a.openingHours).filter(h=>typeof h==='string').join('; ');
+    if(!tags.opening_hours&&a.openingHours){s.siteHours=true;tags.opening_hours=[].concat(a.openingHours).filter(h=>typeof h==='string').join('; ')}
     if(!tags['website:menu'])tags['website:menu']=absolute(a.hasMenu?.url||a.hasMenu||a.menu);
     const img=Array.isArray(a.image)?a.image[0]:a.image;
     loadVenuePhoto(s,absolute(img?.url||img),site)
