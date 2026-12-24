@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Straßenblick · Browserdiagnose</title>
+<style>
+*{box-sizing:border-box}body{background:#091521;color:#f0f7ff;margin:0;font:15px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums;color-scheme:dark}
+main{width:min(1140px,94%);margin:auto;padding:20px 0 42px}
+header,.row,.buttons,.title{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid #273c4d;padding-bottom:15px}a{color:#8ce7e1;text-decoration:none}
+strong{display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:-.4px}svg{width:30px}
+.title{padding:24px 0 19px;flex-wrap:wrap}h1,h2,p{margin:0}h1{font-size:clamp(26px,3vw,36px);letter-spacing:-1px}h2{font-size:19px;letter-spacing:-.35px}
+p,dt,.muted{color:#a7bbce}p{font-size:14px}button{background:#1b3348;color:white;border:1px solid #34516a;border-radius:13px;font:650 15px system-ui;padding:13px 18px;cursor:pointer}
+#start{color:#092427;background:#71ead1;border-color:#71ead1;min-width:155px}
+#start.stop{background:#17384a;color:#8ef6e6}button:disabled{opacity:.5}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+article{background:linear-gradient(140deg,#132739,#102031);border:1px solid #253e53;border-radius:18px;padding:18px 22px;min-width:0}
+.tag{color:#a3bfd5;background:#0b1c2a;font-weight:600;font-size:12px;padding:5px 10px;border-radius:8px}
+.ok{color:#75efd7}.warn{color:#ffd08c}.row{margin-bottom:10px}.stat{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat div{border-radius:11px;padding:10px 12px;background:#0a1a29}
+.stat b{display:block;font-size:27px;font-weight:620;letter-spacing:-.7px;color:#7aefda}
+.stat span{font-size:12px;color:#b1c7d8}
+dl{margin:8px 0 0}dl div{display:flex;justify-content:space-between;padding:7px 0;gap:8px;border-bottom:1px solid #243b4c;font-size:14px}
+dl div:last-child{border:0}dd{margin:0;text-align:right;overflow-wrap:anywhere;max-width:64%}
+canvas{display:block;width:100%;height:56px;margin:12px 0 3px;background:repeating-linear-gradient(#20374b 0 1px,transparent 1px 18px)}
+#note{margin:16px 0;padding-left:13px;border-left:3px solid #61cab7}
+footer{padding-top:18px}#report{padding:14px;background:#07101c;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:12px;font-size:13px}
+@media(max-width:720px){.grid{grid-template-columns:1fr}article{padding:15px}.title{padding:17px 0}.buttons{width:100%;gap:8px}button{padding:13px 11px;flex:auto;font-size:14px}main{padding-top:12px}dt,dd{font-size:13px}.stat b{font-size:23px}}
+</style></head>
+<body><main>
+<header><strong><svg viewBox="0 0 32 32" fill="none" stroke="#75efd7" stroke-width="2.4"><path d="M3 28 13 4h6l10 24M16 8v3m0 4v5m0 4v6"/></svg>Straßenblick</strong><a id="back" href="index.html">← Zur Karte</a></header>
+<div class="title"><div><h1>Browserdiagnose</h1><p>Sensoren und Grafik auf diesem Gerät prüfen</p></div><div class="buttons"><button id="start">Messung starten</button><button id="export">Kurzbericht</button></div></div>
+<p id="note">Nur im Stand bedienen. Die Messung bleibt auf diesem Gerät. Der Kurzbericht enthält keine Koordinaten.</p>
+<pre id="report" hidden></pre>
+<div class="grid">
+<article><div class="row"><h2>Standort & Tempo</h2><span class="tag" id="gpsStatus">Bereit</span></div>
+<div class="stat"><div><span>Browser-Tempo</span><b id="speed">–</b></div><div><span>Aus Positionen</span><b id="estimate">–</b></div></div>
+<canvas id="gpsGraph" width="640" height="90" aria-label="Zeitabstand der GPS-Messungen"></canvas>
+<p id="gpsRate">Zeitabstand je Standortmessung</p><dl id="gpsList"></dl></article>
+<article><div class="row"><h2>Bewegung</h2><span class="tag" id="motionStatus">Bereit</span></div>
+<div class="stat"><div><span>Messrate</span><b id="rate">–</b></div><div><span>Betrag ohne g</span><b id="magnitude">–</b></div></div>
+<canvas id="imuGraph" width="640" height="90" aria-label="Betrag der Beschleunigung"></canvas><p>Geräteachsen · keine kalibrierte Fahrzeugachse</p><dl id="motionList"></dl></article>
+<article><div class="row"><h2>Grafik & Rechenleistung</h2><span class="tag" id="glStatus">Prüfung</span></div><dl id="gpuList"></dl></article>
+<article><div class="row"><h2>Browser & Schnittstellen</h2><span class="tag" id="secure"></span></div><dl id="browserList"></dl></article>
+</div>
+<footer><h2>Grenzen der Messung</h2><p>„–“ bedeutet, dass kein nutzbarer Wert vorliegt. Eine vorhandene Schnittstelle garantiert keine Messdaten. GPS-Schätzungen können im Stand schwanken. Die Messrate bezieht sich auf Browserereignisse. Pedalstellung, Batterie, Leistung und Tesla-Navigation sind ohne Fahrzeuganbindung hier nicht verfügbar.</p></footer>
+</main><script>
+'use strict';
+const el=id=>document.getElementById(id),set=(id,v)=>{if(el(id).textContent!==v)el(id).textContent=v};
+if(location.search.includes('wasm'))el('back').href='wasm.html';
+const finite=Number.isFinite,fmt=(n,u='',d=1)=>finite(n)?n.toFixed(d).replace('.',',')+u:'–',yes=x=>x?'vorhanden':'nicht verfügbar';
+const lists={gpsList:{gpsCount:'Messungen',age:'Alter',acc:'Genauigkeit',coords:'Breite / Länge',heading:'Kurs',alt:'Höhe',altAcc:'Höhengenauigkeit'},motionList:{events:'Ereignisse',xyz:'X / Y / Z (m/s²)',xyzG:'Mit g (m/s²)',rotation:'Drehrate (°/s)',angles:'α / β / γ (°)',attitude:'Orientierungsrate',motionAPI:'Motion-API'},gpuList:{gl1:'WebGL 1',gl2:'WebGL 2',gpu:'Renderer',tex:'Max. Textur',wasm:'WebAssembly',cpu:'Logische Kerne',mem:'RAM-Hinweis',view:'Ansicht'},browserList:{geo:'Standort-API',audio:'Web Audio',worklet:'AudioWorklet',ble:'Web Bluetooth',usb:'WebUSB',serial:'Web Serial',net:'Netzstatus',ua:'Browserkennung'}};
+for(const [id,rows] of Object.entries(lists))for(const [key,label] of Object.entries(rows)){
+ const row=document.createElement('div'),l=document.createElement('dt'),v=document.createElement('dd');l.textContent=label;v.id=key;v.textContent='–';row.append(l,v);el(id).appendChild(row)
+}
+function tag(key,text,cls=''){set(key,text);el(key).className='tag '+cls}
+function graphics(){
+ let ok=false;
+ for(const [id,name] of [['gl1','webgl'],['gl2','webgl2']]){
+  try{
+   const gl=document.createElement('canvas').getContext(name);if(!gl)throw Error();
+   ok=true;set(id,'aktivierbar');const ext=gl.getExtension('WEBGL_debug_renderer_info');
+   set('gpu',gl.getParameter(ext?ext.UNMASKED_RENDERER_WEBGL:gl.RENDERER));set('tex',gl.getParameter(gl.MAX_TEXTURE_SIZE)+' px');
+   const lose=gl.getExtension('WEBGL_lose_context');if(lose)lose.loseContext()
+  }catch{set(id,'nicht verfügbar')}
+ }
+ tag('glStatus',ok?'WebGL':'Canvas',ok?'ok':'warn');
+ try{const b=new Uint8Array([0,97,115,109,1,0,0,0]);WebAssembly.instantiate(b).then(()=>set('wasm','Start erfolgreich'),()=>set('wasm','blockiert'))}catch{set('wasm','nicht verfügbar')}
+}
+graphics();
+tag('secure',isSecureContext?'Sicherer Kontext':'Unsicher',isSecureContext?'ok':'warn');
+const nav=navigator;
+for(const [id,val] of Object.entries({cpu:nav.hardwareConcurrency||'–',mem:nav.deviceMemory?'ca. '+nav.deviceMemory+' GB':'–',motionAPI:yes(window.DeviceMotionEvent),geo:yes(nav.geolocation),audio:yes(window.AudioContext||window.webkitAudioContext),worklet:yes(window.AudioWorkletNode),ble:yes(nav.bluetooth),usb:yes(nav.usb),serial:yes(nav.serial),ua:nav.userAgent}))set(id,val);
+function environment(){set('view',innerWidth+' × '+innerHeight+' · '+devicePixelRatio+'×');set('net',nav.onLine?'Online gemeldet':'Offline')}
+environment();for(const e of ['resize','online','offline'])addEventListener(e,environment);
+let running=false,id=null,timer=0,gen=0,gpsCount=0,prev=null,intervals=[],motions=[],motionCount=0,orientCount=0,motion=null,orient=null,startTime=0,mt=0,ot=0,firstGps=0,firstMotion=0,firstOrient=0;
+function graph(id,arr,min){
+ const c=el(id),g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);
+ if(!arr.length)return;const mx=Math.max(min,...arr)*1.15;
+ g.beginPath();arr.forEach((v,i)=>{const x=i*640/59,y=86-v*80/mx;g.lineTo(x,y)});g.strokeStyle='#75efd7';g.lineWidth=3;g.stroke()
+}
+function locationData(p){
+ const c=p.coords,ms=p.timestamp||Date.now();if(prev&&ms<=prev.ms)return;
+ gpsCount++;if(!prev)firstGps=ms;
+ tag('gpsStatus','Empfang','ok');
+ set('gpsCount',String(gpsCount));set('speed',finite(c.speed)&&c.speed>=0?fmt(c.speed*3.6,' km/h'):'–');
+ set('acc',fmt(c.accuracy,' m'));set('coords',fmt(c.latitude,'',5)+' / '+fmt(c.longitude,'',5));set('heading',fmt(c.heading,'°'));set('alt',fmt(c.altitude,' m'));set('altAcc',fmt(c.altitudeAccuracy,' m'));
+ if(prev){
+  const dt=(ms-prev.ms)/1000,dx=(c.longitude-prev.c.longitude)*Math.cos(c.latitude*Math.PI/180),dy=c.latitude-prev.c.latitude;
+  const meters=Math.hypot(dx,dy)*111195;
+  set('estimate',dt>.15&&dt<15&&meters/dt<100?fmt(meters/dt*3.6,' km/h'):'–');
+  intervals.push(dt);if(intervals.length>60)intervals.shift();graph('gpsGraph',intervals,1);
+  set('gpsRate',fmt((gpsCount-1)*1000/(ms-firstGps),' Hz',2)+' im Mittel · zuletzt '+fmt(dt,' s',2))
+ }
+ prev={c,ms}
+}
+const vec=(v,keys)=>v&&keys.some(k=>finite(v[k]))?keys.map(k=>fmt(v[k],'',2)).join(' / '):'–';
+const axis=['x','y','z'],rot=['alpha','beta','gamma'];
+function onM(e){
+ const now=performance.now();
+ if(![e.acceleration,e.accelerationIncludingGravity].some(v=>v&&axis.some(k=>finite(v[k])))&&!(e.rotationRate&&rot.some(k=>finite(e.rotationRate[k]))))return;
+ if(!motionCount)firstMotion=now;motionCount++;motion=e;mt=now
+}
+function onO(e){if(!rot.some(k=>finite(e[k])))return;ot=performance.now();if(!orientCount)firstOrient=ot;orient=e;orientCount++}
+function refresh(){
+ const now=performance.now();
+ if(prev){const age=(Date.now()-prev.ms)/1000;set('age',fmt(age,' s'));if(age>8)tag('gpsStatus','Veraltet','warn')}
+ else if(now-startTime>8500&&el('gpsStatus').textContent==='Suche')tag('gpsStatus','Keine Messung','warn');
+ if(!motion||now-mt>2000){
+  if(now-startTime>3000&&el('motionStatus').textContent!=='Blockiert')tag('motionStatus','Keine Messdaten','warn');
+  for(const k of ['magnitude','xyz','xyzG','rotation','rate'])set(k,'–')
+ }else{
+  const a=motion.acceleration,valid=a&&axis.every(k=>finite(a[k]));
+  tag('motionStatus',valid?'Messwerte':'Teildaten','ok');
+  set('events',String(motionCount));set('xyz',vec(a,axis));set('xyzG',vec(motion.accelerationIncludingGravity,axis));set('rotation',vec(motion.rotationRate,rot));
+  set('rate',motionCount>1&&mt-firstMotion>250?fmt(1000*(motionCount-1)/(mt-firstMotion),' Hz'):'–');
+  const v=valid?Math.hypot(a.x,a.y,a.z):null;set('magnitude',fmt(v,' m/s²',2));
+  if(valid){motions.push(v);if(motions.length>60)motions.shift();graph('imuGraph',motions,1)}
+ }
+ set('angles',now-ot<2000?vec(orient,rot):'–');set('attitude',orientCount>1&&ot-firstOrient>250&&now-ot<2000?fmt(1000*(orientCount-1)/(ot-firstOrient),' Hz'):'–')
+}
+function stop(){
+ running=false;gen++;clearInterval(timer);if(id!==null)nav.geolocation.clearWatch(id);id=null;
+ removeEventListener('devicemotion',onM);removeEventListener('deviceorientation',onO);
+ el('start').classList.remove('stop');set('start','Erneut messen');tag('gpsStatus','Gestoppt');tag('motionStatus','Gestoppt')
+}
+function ask(api){
+ try{return api&&typeof api.requestPermission==='function'?api.requestPermission().then(v=>v==='granted',()=>false):Promise.resolve(!!api)}catch{return Promise.resolve(false)}
+}
+el('start').onclick=()=>{
+ if(running){stop();return}
+ running=true;const token=++gen;startTime=performance.now();gpsCount=orientCount=motionCount=0;prev=motion=orient=null;motions=[];intervals=[];
+ for(const k of [...Object.keys(lists.gpsList),...Object.keys(lists.motionList),'speed','estimate','rate','magnitude'])if(k!=='motionAPI')set(k,'–');
+ graph('gpsGraph',[],1);graph('imuGraph',[],1);set('gpsRate','Zeitabstand je Standortmessung');
+ el('report').hidden=true;set('start','Messung stoppen');el('start').classList.add('stop');tag('gpsStatus','Suche');tag('motionStatus','Warte auf Daten');
+ const pm=ask(window.DeviceMotionEvent),po=ask(window.DeviceOrientationEvent);
+ pm.then(g=>{if(token!==gen)return;if(g)addEventListener('devicemotion',onM);else tag('motionStatus',window.DeviceMotionEvent?'Blockiert':'Keine API','warn')});
+ po.then(g=>{if(token===gen&&g)addEventListener('deviceorientation',onO)});
+ try{id=nav.geolocation.watchPosition(p=>{if(gen===token)locationData(p)},e=>{if(gen===token)tag('gpsStatus',['Fehler','Blockiert','Keine Position','Zeitüberschreitung'][e.code]||'Fehler','warn')},{enableHighAccuracy:true,maximumAge:0,timeout:12000})}catch{tag('gpsStatus','Keine API','warn')}
+ timer=setInterval(refresh,250)
+};
+el('export').onclick=()=>{
+ const box=el('report');box.hidden=!box.hidden;if(box.hidden)return;
+ const lines=['Straßenblick · Browserdiagnose','Standort: '+el('gpsStatus').textContent,'Browser-Tempo geliefert: '+(el('speed').textContent==='–'?'nein':'ja'),el('gpsRate').textContent,'Bewegung: '+el('motionStatus').textContent,'Messrate: '+el('rate').textContent,'Orientierung: '+el('attitude').textContent];
+ for(const group of Object.values(lists))for(const [key,title] of Object.entries(group))if(!['coords','heading','alt','xyz','xyzG','angles','rotation'].includes(key))lines.push(title+' · '+el(key).textContent);
+ box.textContent=lines.join('\n')
+};
+addEventListener('pagehide',()=>{if(running)stop()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)stop()});
+</script></body></html>

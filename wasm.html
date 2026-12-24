@@ -86,13 +86,48 @@ header,aside,#hint{pointer-events:none}
 #perfRead{font-variant-numeric:tabular-nums;font-size:12px;color:#75efdc;margin-top:4px}
 .clean header>#perfRead{display:block}
 @media(max-width:550px){#perfRead{font-size:11px}#kernelMode{min-height:32px;margin-top:4px}}
+#cluster[hidden],#routeDialog[hidden],#previewLine[hidden]{display:none}
+#toolsBar{display:flex;gap:6px;align-items:center;margin:3px 0}
+#toolsBar>*{flex:1;background:#18384b;color:#a8e8f7;text-decoration:none;text-align:center;border-radius:10px;font:650 14px system-ui;min-height:38px;line-height:38px;padding:0 6px}
+#dash[aria-pressed=true]{color:#70f2d9;border-color:#70f2d9}
+#cluster{position:fixed;left:50%;transform:translateX(-50%);bottom:26px;width:min(562px,95vw);background:linear-gradient(115deg,#081625fa,#0a2133f5);border:1px solid #7197ad66;border-radius:17px;box-shadow:0 5px 25px #0005;font-variant-numeric:tabular-nums;pointer-events:none;overflow:hidden}
+body:not(.clean) #cluster{display:none}
+.strip,.readings,.energyLine{display:flex;align-items:center;justify-content:space-between}
+.strip{font-size:12px;padding:7px 15px 0;gap:8px;color:#99b9d1}
+#feed{color:#74f6d2;font-weight:650}#pathStatus{color:#90dbff}
+.readings{padding:7px 14px;gap:4px}.readings>div{text-align:center}
+.readings b{font-size:24px;line-height:1.1}.readings label,.readings em{display:block;color:#a3bdd0;font:500 12px system-ui}
+.readings .major b{font-size:44px;letter-spacing:-2px}.major em{color:#70f2d9}
+.scaleBar{position:relative;width:76px;height:4px;background:#375267;border-radius:4px;margin:4px auto 0}
+.scaleBar i{position:absolute;height:4px;left:50%;background:#71f0cd;border-radius:4px}
+.energyLine{padding:6px 12px;border-top:1px solid #96c8dd22;gap:4px;font-size:11px;color:#a0b9cb}
+.neon #cluster{background:#090c28f7;border-color:#4feaff}.neon .major{color:#72faff}
+#routeDialog{position:fixed;inset:0;background:#030a13ba;display:grid;place-items:center;z-index:90}
+#routeDialog section{background:#0d2032;color:white;width:min(480px,94vw);max-height:92vh;overflow:auto;box-sizing:border-box;padding:22px;border-radius:22px;border:1px solid #436177}
+#routeDialog h2{margin:8px 0}#routeDialog p{color:#c3d6e5;font-size:14px;line-height:1.45}
+#routeDialog button,#filePick{font-size:15px;min-height:44px;border-radius:12px}
+#closeRoute{float:right;padding:0 14px;font-size:23px!important}
+#filePick{display:block;position:relative;padding:0 10px;line-height:44px;background:#24455c;text-align:center;overflow:hidden}
+#filePick input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+#routeText{display:block;box-sizing:border-box;width:100%;height:78px;background:#091724;color:white;border:1px solid #466982;padding:10px;border-radius:10px;margin:12px 0;font:16px system-ui}
+.actions{display:flex;gap:8px}#loadLine{background:#70f2d9;color:#092427;flex:1}
+#routeNote{color:#86eed8!important}
+.clean header>#state.demoState{display:flex;font-size:10px;margin-bottom:3px}
+@media(max-width:550px){.readings b{font-size:19px}.readings .major b{font-size:34px}.readings label,.readings em,.strip{font-size:10px}.energyLine{font-size:10px;flex-wrap:wrap}.energyLine span:last-child{width:100%;text-align:center}.scaleBar{width:55px}#controls{gap:3px}#controls button{padding:0 3px;font-size:11px}#controls #mode{font-size:0}#controls #mode:after{font-size:11px}#controls #motor{font-size:10px}}
+@media(max-width:374px){#controls button{padding:0 1px!important;font-size:10px}.readings{padding:6px}.energyLine{font-size:9px}}
+@media(max-height:455px){.energyLine{display:none}.readings .major b{font-size:30px}.readings b{font-size:18px}.readings{padding:3px 10px}.strip{padding-top:4px}}
+#toolsBar>*{white-space:nowrap;letter-spacing:-.25px;font-size:13px}
+#dash[aria-pressed=true]:after{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:#74efdb;vertical-align:middle;margin-left:4px}
+@media(min-width:711px) and (max-width:1080px){#controls{gap:6px;left:12px}#controls button{padding:0 10px;font-size:14px}}
+@media(max-width:440px){#controls #mode:after{content:"Oben"}#controls #mode[aria-pressed=true]:after{content:"Straße"}}
+@media(max-width:355px){#dash[aria-pressed=true]:after{display:none}#controls button{font-size:10px!important}#controls #mode{font-size:0!important}}
 </style></head>
 <body class="clean"><canvas id="view" tabindex="0" role="button" aria-label="Bedienelemente ein- oder ausblenden" aria-controls="volume controls" aria-expanded="false"></canvas>
 <header class="panel"><small id="state">DEMO · AACHEN</small><h1 id="street">Jakobstraße</h1><div id="accSource"></div><div id="msg" role="status"></div><div id="tempo"></div><div id="rev"></div><div id="priorRead" style="font-size:11px;color:#c4cfe0"></div><button id="kernelMode" disabled>WASM lädt …</button></header>
 <aside class="panel"><svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="19" fill="none" stroke="#516273"/><g id="needle"><path d="M20 3L26 20H14Z" fill="#71edd7"/><path d="M20 37L26 20H14Z" fill="#7790a3"/></g></svg><span id="dir"></span></aside>
 <div id="hint">Nur im Stand bedienen. Karte von OpenFreeMap. Details und Bilder werden beim Antippen eines Orts online geladen.</div>
-<nav id="controls"><button id="gps"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 0V4M12 20V24M0 12H4M20 12H24"/></svg><span id="action">GPS starten</span></button><button id="mode" aria-pressed="false">Vogelperspektive</button><button id="sci" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 2L22 20L12 16L2 20Z M12 9V16"/></svg><span id="sciName">Sci-Fi</span></button><button id="motor" aria-pressed="false">BMW-Sound</button><button id="info" aria-pressed="false">Info</button></nav><button id="center" hidden>Zentrieren</button>
-<div id="volume" class="panel" hidden><details id="setup" open><summary id="settingTitle">Motor</summary>
+<nav id="controls"><button id="gps"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 0V4M12 20V24M0 12H4M20 12H24"/></svg><span id="action">Demo</span></button><button id="mode" aria-pressed="false">Vogelperspektive</button><button id="sci" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 2L22 20L12 16L2 20Z M12 9V16"/></svg><span id="sciName">Sci-Fi</span></button><button id="motor" aria-pressed="false">BMW-Sound</button><button id="info" aria-pressed="false">Info</button><button id="dash" aria-pressed="false">Cockpit</button></nav><button id="center" hidden>Zentrieren</button>
+<div id="volume" class="panel" hidden><div id="toolsBar"><button id="navData">Route</button><a href="diagnose.html?wasm">Diagnose ↗</a></div><details id="setup" open><summary id="settingTitle">Motor</summary>
 <label>Klang<select id="sound">
 <optgroup label="Aufnahme"><option value="bmw">BMW Innenraum</option><option value="natural">BMW Natur</option></optgroup>
 <optgroup label="Reihensechszylinder"><option value="deep">R6 Sonor</option><option value="classic">R6 Klassik</option><option value="sport">R6 Sport</option></optgroup>
@@ -100,6 +135,30 @@ header,aside,#hint{pointer-events:none}
 </select></label>
 <label>Automatik<select id="shift"><option value="normal">Normal</option><option value="eco">Eco · niedertourig</option></select></label>
 <label>Motorlautstärke<input id="level" type="range" min="0" max="150" value="46"></label><button id="alt">Medienton</button></details></div>
+<section id="cluster" hidden aria-label="Instrumente">
+ <div class="strip"><span id="feed">GPS</span><span id="trip">0,00 km</span><span id="pathStatus">Keine Route</span></div>
+ <div class="readings">
+ <div class="major"><b id="speedV">–</b><em>km/h</em></div>
+ <div><label>Längs</label><b id="accV">–</b><em>m/s²</em><div class="scaleBar"><i id="barV"></i></div></div>
+ <div><label>Höhe</label><b id="heightV">–</b><em>m</em></div>
+ <div><label>Kurs</label><b id="headV">–</b><em>°</em></div>
+ <div><label>Motor sim.</label><b id="revV">–</b><em>U/min</em></div>
+ </div>
+ <div class="energyLine"><span>Leistung – kW</span><span>Reku – kW</span><span>Akku – %</span><span>Akku – °C</span><span>Ohne Telemetrie</span></div>
+</section>
+<div id="routeDialog" hidden>
+ <section role="dialog" aria-modal="true" aria-labelledby="rTitle">
+ <button id="closeRoute" aria-label="Schließen">×</button>
+ <small>STRASSENBLICK · NAVIGATION</small><h2 id="rTitle">Route auf der Karte</h2>
+ <p>Wähle eine lokale Datei oder füge eine Tesla-Route ein. Die Route bleibt bis zum Neuladen im Browser. Ein automatischer Abruf aus dem Auto ist nicht verbunden.</p>
+ <label id="filePick">Datei öffnen · GPX, GeoJSON, JSON, TXT<input type="file" id="routeFile" accept=".gpx,.geojson,.json,.txt"></label>
+ <textarea id="routeText" spellcheck="false" aria-label="Tesla RouteLine" placeholder="Tesla RouteLine (Base64, Polyline 6) oder GeoJSON"></textarea>
+ <div class="actions"><button id="loadLine">Route laden</button><button id="clearLine">Löschen</button></div>
+ <p id="routeNote" role="status">Die Demo zeigt die Teststrecke in Aachen.</p>
+ <button id="previewLine" hidden>Routenstart von oben zeigen</button>
+ <p>In der GPS-Ansicht wird die geladene Linie in der Nähe der aktuellen Position angezeigt. Bei „Demo“ bleibt die Aachener Strecke aktiv.</p>
+ </section>
+</div>
 <footer><a href="https://openfreemap.org/">OpenFreeMap</a> © <a href="https://openmaptiles.org/">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a></footer>
 <div id="venue" hidden>
  <section role="dialog" aria-modal="true" aria-labelledby="venueTitle" tabindex="-1">
@@ -358,7 +417,7 @@ let racer=false,sci=false,W,H,overview=false,live=false,watch=null,fix=null,last
 function setText(id,value){
  const el=$(id);if(el.textContent!==value)el.textContent=value
 }
-let previousScene=null;
+let previousScene=null,waitW=0,waitH=0;
 function resize(){
  previousScene=null;
  W=innerWidth;H=innerHeight;let d=Math.min(devicePixelRatio,1.5,1800/W);
@@ -410,16 +469,17 @@ function nearby(x,y){
  return rows
 }
 function stop(message=''){
+ resetTrip();
  follow();
  if(message&&engine)quiet();resetDrive();generation++;if(watch!==null)navigator.geolocation.clearWatch(watch);
  watch=null;live=false;pos=fix=anchor=null;maperr='';err=message;started=performance.now();
- $('action').textContent='GPS starten';$('hint').hidden=false
+ setText('tempo','');$('action').textContent='GPS';$('gps').title='Zur GPS-Ansicht';$('state').classList.add('demoState');$('hint').hidden=false
 }
 $('gps').onclick=()=>{
- if(live)return stop();
+ if(live){stop();showPanel(false);return}
  if(!isSecureContext||!navigator.geolocation)return stop('GPS benötigt HTTPS und Standortzugriff im Browser.');
- follow();resetDrive();live=true;startMotion();let id=++generation;pos=null;err='';course=angle=0;
- $('action').textContent='GPS stoppen';$('hint').hidden=true;
+ resetTrip();follow();resetDrive();live=true;startMotion();let id=++generation;pos=null;err='';course=angle=0;
+ $('action').textContent='Demo';$('gps').title='Demofahrt starten';$('state').classList.remove('demoState');$('hint').hidden=true;
  try{
  const geo=navigator.geolocation;
  let busy=false,received=Date.now();
@@ -439,7 +499,7 @@ $('gps').onclick=()=>{
   if(Number.isFinite(c.heading)&&(c.speed===null||c.speed>1))course=c.heading*rad;
   else if(dist>Math.max(6,c.accuracy*.7))course=Math.atan2(dx,-dy);
   if(dist>Math.max(6,c.accuracy*.7))anchor=[x,y];
-  fix=[x,y,Math.round(c.accuracy)];lastGood=ms;err='';nearby(x,y)
+  altMeters=c.altitude;if(Number.isFinite(c.heading)||dist>Math.max(6,c.accuracy*.7))fixCourse=course;wakeMap();fix=[x,y,Math.round(c.accuracy)];lastGood=ms;err='';nearby(x,y)
  };
  const failure=e=>{if(id!==generation)return;if(e.code===1)stop('Standort blockiert. Bitte im Browser freigeben.');else if(Date.now()-lastGood>8000)err='Kein GPS-Signal. Warte auf Standort …'};
  const options={enableHighAccuracy:true,maximumAge:0,timeout:12000};
@@ -465,26 +525,32 @@ function update(t,dt){
  if(live){
   speedDisplay(t,dt);
   if(!fix)setText('state','GPS · SUCHE');
-  if(!fix){previousScene=null;setText('street','Standortsuche');setText('msg',err||'Bitte Standortzugriff erlauben.');ctx.fillStyle='#132536';ctx.fillRect(0,0,W,H);setText('dir','–');return}
+  if(!fix){tapZones=[];wasStill=true;if(previousScene===null&&$('street').textContent==='Standortsuche'&&$('msg').textContent===(err||'Bitte Standortzugriff erlauben.')&&waitW===W&&waitH===H)return;waitW=W;waitH=H;previousScene=null;setText('street','Standortsuche');setText('msg',err||'Bitte Standortzugriff erlauben.');ctx.fillStyle='#132536';ctx.fillRect(0,0,W,H);setText('dir','–');return}
   target=fix;groups=nearby(...(pan?pan.xy:fix));
   if(pan){
    const k=Math.floor(fix[0])+','+Math.floor(fix[1]),a=cache.get(k);
    if(a){cache.delete(k);cache.set(k,a)}
   }
  }else{
-  setText('accSource','Beschleunigung · Demo');setText('tempo','');scale=1547;let [distance,v,a]=cruise(Math.max(0,t-started)),m=15+distance;drive(t,dt,v,a,true);target=demoPoint(m);let q=demoPoint(m+13);
-  course=Math.atan2(q[0]-target[0],target[1]-q[1]);groups=pan?nearby(...pan.xy):[demo];setText('state','DEMO · AACHEN');
+  setText('accSource','Beschleunigung · Demo');setText('tempo','');scale=1547;let [distance,v,a]=cruise(Math.max(0,t-started)),m=15+distance;drive(t,dt,v,a,true);tripMeters=distance;target=demoPoint(m);let q=demoPoint(m+13);
+  course=Math.atan2(q[0]-target[0],target[1]-q[1]);groups=pan?nearby(...pan.xy):[demo];setText('state',inspection?'ROUTENVORSCHAU':err?'DEMO · GPS NICHT VERFÜGBAR':'DEMO · AACHEN');gauges(t,v,a,true,'Demo');
  }
  if(!pos||Math.hypot(pos[0]-target[0],pos[1]-target[1])*scale>65){pos=target.slice();angle=course}
  let f=1-Math.exp(-dt/(live?350:100));pos[0]+=(target[0]-pos[0])*f;pos[1]+=(target[1]-pos[1])*f;
  angle+=diff(course-angle)*(1-Math.exp(-dt/300));
+ if(live&&Math.abs(pos[0]-target[0])+Math.abs(pos[1]-target[1])<.01/scale){pos[0]=target[0];pos[1]=target[1]}
+ if(Math.abs(diff(course-angle))<.00005)angle=course;
  const rotation='rotate('+(-(pan?pan.angle:angle)/rad)+' 20 20)';
  if($('needle').getAttribute('transform')!==rotation)$('needle').setAttribute('transform',rotation);
  setText('dir',['N','NO','O','SO','S','SW','W','NW'][(Math.round((pan?pan.angle:angle)/rad/45)+8)%8]);
  let stale=live&&Date.now()-lastGood>15000;
  setText('msg',err||(stale?'Letzte Position · GPS-Signal veraltet':maperr));
  if(live)setText('state',stale||err?'GPS · LETZTER STAND':'GPS · ± '+fix[2]+' m');
- draw(groups)
+ if(inspection&&pan){
+  const keep=scale;
+  scale=unit/Math.cosh(Math.PI*(1-2*pan.xy[1]/N));
+  try{draw(groups)}finally{scale=keep}
+ }else draw(groups)
 }
 // Virtueller Viertakt-Reihensechser. Alle Audiosignale werden lokal erzeugt.
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
@@ -677,7 +743,7 @@ function speedDisplay(t,dt){
   }
   e.audioSpeed=speed
  }else if(e)e.audioSpeed=null;
- drive(t,dt,speed,a,valid)
+ drive(t,dt,speed,a,valid);gauges(t,velocity,available?a:null,valid,sensor?"Sensor":"geschätzt")
 }
 // 375 m je Runde, ruhender Anfang und Auslauf. Bild und Ton teilen dasselbe Profil.
 function cruise(t){
@@ -810,9 +876,9 @@ const sounds={
  velvet:{name:'V6 Touring',brightness:.78,bank:.26,air:.65,bass:2.6,drive:.92,wave:[.48,.29,.135,.067,.029,.012,.006]},
  gt:{name:'V6 GT',brightness:1.32,bank:.44,air:1.15,bass:2,drive:1.13,wave:[.395,.29,.2,.13,.084,.043,.027]}
 };
-let preset='bmw',eco=false;
+let preset='natural',eco=false;
 try{
- const saved=localStorage.getItem('strassenblick.sound');
+ const saved=localStorage.getItem('strassenblick.sound.v2');
  if(Object.hasOwnProperty.call(sounds,saved))preset=saved;
  eco=localStorage.getItem('strassenblick.gear')==='eco'
 }catch{}
@@ -823,7 +889,7 @@ function showSettings(){
 }
 function rememberSettings(){
  showSettings();
- try{localStorage.setItem('strassenblick.sound',preset);localStorage.setItem('strassenblick.gear',eco?'eco':'normal')}catch{}
+ try{localStorage.setItem('strassenblick.sound.v2',preset);localStorage.setItem('strassenblick.gear',eco?'eco':'normal')}catch{}
 }
 $('sound').onchange=()=>{
  preset=$('sound').value;rememberSettings();
@@ -1313,6 +1379,7 @@ function roadNames(lines,project,cy,D,current){
 let numbersOn=false,infoOn=false,pan=null,drag=null,ignoreTap=0,carX=0,carY=0;
 const pixelScale=()=>Math.max(W/480,H/480,Math.hypot(W,H)/580);
 function follow(){
+ inspection=false;
  pan=drag=null;if(!live)maperr='';$('center').hidden=true
 }
 $('center').onclick=()=>{follow();showPanel(false)};
@@ -2104,7 +2171,7 @@ function draw(groups){
  const unchanged=sameScene(groups);
  const flying=sci&&(flight||performance.now()>=passStart);
  if(!unchanged||!flying)backdrop=null;
- if(unchanged&&!flying){windowStart=0;if(diagnostics){diagnostics.textContent=engineName()+' · Standbild';perfFrames=perfTime=perfWork=0}return}
+ if(unchanged&&!flying){wasStill=true;windowStart=0;if(diagnostics){diagnostics.textContent=engineName()+' · Standbild';perfFrames=perfTime=perfWork=0}return}
  const drawStart=performance.now();
  if(!backdrop){usedGL=false;poolIndex=0;nativeLast=false}
  const origin=pan?pan.xy:pos,heading=pan?pan.angle:angle,sin=Math.sin(heading),cos=Math.cos(heading),D=overview?110:48,F=Math.min(H*1.12,W*1.16),cy=H*(overview?.5:.685),sky=H*(overview?-.6:.12),cam=(cy-sky)*D/F;
@@ -2238,9 +2305,11 @@ function draw(groups){
  }
  }
  if(pan&&live)label=currentRoad();
- setText('street',live?(maperr&&!pan?'Standort':label||'Straßenansicht'):'Jakobstraße');
+ setText('street',inspection?'Routenvorschau':live?(maperr&&!pan?'Standort':label||'Straßenansicht'):'Jakobstraße');
  drawRoads(roads,project,clip,poly,ppm,D,F,cam);
+ paintPath(origin,toView,project,D,F,ppm);
  roadNames(names,project,cy,D,live?label:"Jakobstraße");
+
  if(houses.length)drawHouses(houses,addresses,project,clip,poly,D,F,sky,cam);
  if(overview){
   if(!document.body.classList.contains('clean')){
@@ -2401,14 +2470,174 @@ $('kernelMode').onclick=()=>{
  setModeW(!nativeOn);delayClose()
 };
 bootW();
-let last=0,nextDraw=0;
-const intervalW=1000/(paramsW.get('fps')==='25'?25:30);
-function frame(t){
- if(t>=nextDraw-.5&&t-last>=24){
-  nextDraw=!nextDraw||t-nextDraw>=intervalW?t+intervalW:nextDraw+intervalW;
-  update(t,Math.min(250,t-last));last=t
- }
- requestAnimationFrame(frame)
+let pathGPS=null,inspection=false,tripMeters=0,tripMark=0,altMeters=null,clusterAt=0,fixCourse=null;
+function resetTrip(){tripMark=tripMeters=0;altMeters=fixCourse=null;inspection=false;clusterAt=0;previousScene=null}
+function dashActive(yes){
+ $('cluster').hidden=!yes;$('dash').setAttribute('aria-pressed',String(yes));
+ try{localStorage.setItem('strassenblick.cluster',yes?'1':'0')}catch{}
+ if(yes)clusterAt=0
 }
-requestAnimationFrame(frame);
+try{dashActive(localStorage.getItem('strassenblick.cluster')==='1')}catch{}
+$('dash').onclick=()=>{dashActive($('cluster').hidden);showPanel(false)};
+function gauges(t,v,a,ok,src){
+ if(live){
+  if(ok&&tripMark&&t-tripMark<1000&&v>.5&&Date.now()-stamp<3000)tripMeters+=v*(t-tripMark)/1000;
+  tripMark=ok?t:0
+ }
+ if($('cluster').hidden||t<clusterAt)return;
+ clusterAt=t+160;
+ const current=live&&fix&&Date.now()-lastGood<15000;
+ setText('feed',live?(ok?(sourceV==='Positionsfolge'?'≈ Tempo':'GPS')+(Number.isFinite(a)?' · '+src:''):'GPS · warte'):'DEMO');
+ setText('trip',(live?'≈ ':'')+(tripMeters/1000).toFixed(2).replace('.',',')+' km');
+ setText('speedV',ok?String(Math.round(v*3.6)):'–');
+ setText('heightV',current&&Number.isFinite(altMeters)?String(Math.round(altMeters)):'–');
+ setText('headV',!live||current&&fixCourse!==null?String((Math.round(course/rad)%360+360)%360):'–');
+ setText('accV',Number.isFinite(a)?a.toFixed(1).replace('.',','):'–');
+ setText('revV',engine?String(Math.round(rpm/50)*50):'–');
+ const b=$('barV').style,len=clamp((a||0)*10,-50,50);
+ b.left=50+Math.min(0,len)+'%';b.width=Math.abs(len)+'%';b.background=len<0?'#ffbf72':'#70f2d9';
+ setText('pathStatus',inspection?'Vorschau':!live?'Teststrecke':pathGPS?'Route geladen':'Keine Route')
+}
+function mapPt(lat,lon){
+ if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>85||Math.abs(lon)>180)throw Error('Ungültige Koordinaten.');
+ return [N*(.5+lon/360),N*(.5-Math.asinh(Math.tan(lat*rad))/(2*Math.PI))]
+}
+function readP6(text){
+ const s=atob(text.trim().replace(/-/g,'+').replace(/_/g,'/'));
+ let i=0,x=0,y=0,out=[];
+ function next(){
+  let v=0,m=1,b;
+  do{
+   if(i>=s.length||m>1073741824)throw Error();
+   b=s.charCodeAt(i++)-63;if(b<0||b>63)throw Error();
+   v+=(b&31)*m;m*=32
+  }while(b>=32);
+  return v%2?-(v+1)/2:v/2
+ }
+ while(i<s.length){x+=next();y+=next();out.push(mapPt(x/1e6,y/1e6));if(out.length>100000)throw Error()}
+ return out
+}
+function parsePath(raw){
+ const s=raw.trim();if(!s||s.length>4500000)throw Error();
+ let lines=[];
+ if(s[0]==='<'){
+  if(/<!DOCTYPE/i.test(s))throw Error();
+  const doc=new DOMParser().parseFromString(s,'application/xml');
+  for(const seg of doc.querySelectorAll('trkseg,rte')){
+   const points=[];
+   for(const p of seg.querySelectorAll('trkpt,rtept')){
+    if(!p.hasAttribute('lat')||!p.hasAttribute('lon'))throw Error();
+    points.push(mapPt(+p.getAttribute('lat'),+p.getAttribute('lon')))
+   }
+   if(points.length>1)lines.push(points)
+  }
+ }else if(s[0]==='{'||s[0]==='"'){
+  const obj=JSON.parse(s);
+  function visit(o){
+   if(typeof o==='string'){lines.push(readP6(o));return}
+   if(o.RouteLine||o.routeLine||o.route_line){visit(o.RouteLine||o.routeLine||o.route_line);return}
+   if(o.key==='RouteLine'||o.Key==='RouteLine'){visit(o.value||o.Value);return}
+   if(o.stringValue||o.string_value||o.StringValue){visit(o.stringValue||o.string_value||o.StringValue);return}
+   if(o.data||o.Data){visit((o.data||o.Data).find(f=>(f.key||f.Key)==='RouteLine'));return}
+   if(o.type==='FeatureCollection'){o.features.forEach(visit);return}
+   if(o.type==='Feature'){visit(o.geometry);return}
+   const paths=o.type==='LineString'?[o.coordinates]:o.type==='MultiLineString'?o.coordinates:[];
+   for(const path of paths)lines.push(path.map(([lng,lat])=>mapPt(lat,lng)))
+  }
+  visit(obj)
+ }else lines=[readP6(s)];
+ return routeChunks(lines)
+}
+function routeChunks(lines){
+ const parts=[];let total=0;
+ for(const line of lines){
+  if(line.length<2)continue;
+  total+=line.length;if(total>100000)throw Error();
+  for(let i=0;i<line.length-1;i+=48){
+   const pts=line.slice(i,i+49);
+   let l=Infinity,r=-Infinity,b=Infinity,t=-Infinity;
+   for(const p of pts){l=Math.min(l,p[0]);r=Math.max(r,p[0]);b=Math.min(b,p[1]);t=Math.max(t,p[1])}
+   parts.push({pts,l,r,b,t})
+  }
+ }
+ if(!parts.length)throw Error();return {parts,total,start:parts[0].pts[0]}
+}
+const demoPath=routeChunks([route]);
+function paintPath(origin,toView,project,D,F,ppm){
+ const path=live||inspection?pathGPS:demoPath;if(!path)return;
+ const radius=(overview?Math.hypot(W,H)/ppm:Math.hypot(310,(D+300)*W/F*.6)+20)/scale;
+ const near=-.7*D,far=300;
+ ctx.save();ctx.beginPath();
+ for(const part of path.parts){
+  if(part.l>origin[0]+radius||part.r<origin[0]-radius||part.b>origin[1]+radius||part.t<origin[1]-radius)continue;
+  let p=toView(part.pts[0]);
+  for(let i=1;i<part.pts.length;i++){
+   let [x,z]=p;p=toView(part.pts[i]);let [u,v]=p;
+   if(!overview){
+    if(Math.max(z,v)<near||Math.min(z,v)>far)continue;
+    const dx=u-x,dz=v-z;
+    if(z<near||z>far){const b=clamp(z,near,far);x+=dx*(b-z)/dz;z=b}
+    if(v<near||v>far){const b=clamp(v,near,far);u+=dx*(b-v)/dz;v=b}
+   }
+   const a=project([x,z]),c=project([u,v]);
+   if(Math.min(a[0],c[0])>W+14||Math.max(a[0],c[0])< -14||Math.min(a[1],c[1])>H+14||Math.max(a[1],c[1])< -14)continue;
+   ctx.moveTo(a[0],a[1]);ctx.lineTo(c[0],c[1])
+  }
+ }
+ ctx.lineCap='round';ctx.lineJoin='round';
+ const w=overview?4:clamp(W/155,4,8);
+ for(const [color,width] of [[sci?'#332a94':'#073968',w+4],[sci?'#1feaff':'#36b3ff',w],['#d7faff',w*.27]]){
+  ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke()
+ }
+ ctx.restore()
+}
+const routeDlg=$('routeDialog');
+function closeNav(){routeDlg.hidden=true;showPanel(false)}
+$('navData').onclick=()=>{showPanel(false);routeDlg.hidden=false;$('closeRoute').focus()};
+$('closeRoute').onclick=closeNav;
+routeDlg.addEventListener('click',e=>{e.stopPropagation();if(e.target===routeDlg)closeNav()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!routeDlg.hidden)closeNav()});
+function loadNav(s){
+ try{
+  const path=parsePath(s);
+  pathGPS=path;previousScene=backdrop=null;
+  $('previewLine').hidden=false;
+  setText('routeNote','Geladen · '+path.total.toLocaleString('de-DE')+' Punkte. Beim Anzeigen lädt die Karte die passenden Kacheln von OpenFreeMap.');
+  $('routeText').value=''
+ }catch{setText('routeNote','Route ungültig oder zu groß. Bitte RouteLine, GPX oder GeoJSON prüfen.')}
+}
+$('loadLine').onclick=()=>loadNav($('routeText').value);
+$('routeFile').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{if(f.size>4500000)throw Error();loadNav(await f.text())}catch{setText('routeNote','Datei nicht lesbar oder größer als 4,5 MB.')}
+ e.target.value=''
+};
+$('clearLine').onclick=()=>{pathGPS=null;previousScene=backdrop=null;if(inspection)follow();$('routeText').value='';$('previewLine').hidden=true;setText('routeNote','Route gelöscht.')};
+$('previewLine').onclick=()=>{
+ if(!pathGPS)return;
+ if(live&&!fix)stop();
+ if(!overview)$('mode').click();
+ inspection=true;pan={xy:pathGPS.start.slice(),angle:0};$('center').hidden=false;closeNav()
+};
+
+let last=0,paintTimer=0,wasStill=false;
+const minFrame=1000/24;
+function schedulePaint(delay=0){
+ clearTimeout(paintTimer);
+ if(!document.hidden)paintTimer=setTimeout(frame,Math.ceil(Math.max(delay,minFrame-(performance.now()-last))))
+}
+function frame(){
+ if(document.hidden)return;
+ const t=performance.now(),dt=t-last;
+ if(dt<minFrame){schedulePaint();return}
+ last=t;wasStill=false;
+ try{update(t,Math.min(250,dt))}
+ finally{schedulePaint(wasStill&&!engine?240:0)}
+}
+function wakeMap(){if(!document.hidden)schedulePaint();else clearTimeout(paintTimer)}
+for(const ev of ['pointerdown','pointermove','click','resize','pageshow'])window.addEventListener(ev,e=>{if(ev!=='pointermove'||drag)wakeMap()},{passive:true});
+document.addEventListener('visibilitychange',wakeMap);
+if(new URLSearchParams(location.search).has('demo'))stop();
+else $('gps').onclick();
+schedulePaint();
 </script></body></html>
