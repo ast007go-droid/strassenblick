@@ -116,9 +116,15 @@ body:not(.clean) #cluster{display:none}
 @media(min-width:711px) and (max-width:1080px){#controls{gap:6px;left:12px}#controls button{padding:0 10px;font-size:14px}}
 @media(max-width:440px){#controls #mode:after{content:"Oben"}#controls #mode[aria-pressed=true]:after{content:"Straße"}}
 @media(max-width:355px){#dash[aria-pressed=true]:after{display:none}#controls button{font-size:10px!important}#controls #mode{font-size:0!important}}
+#routeOptions:not([hidden]){display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
+#routeOptions button{flex:auto;background:#254966;padding:0 12px;font-size:14px}
+#routeOptions #streetLine{background:#70f2d9;color:#092427}
+#navNotice{font-size:12px;color:#99dbff;margin:3px 0 0}
+.clean header>#navNotice.activeRoute{display:block}
+#navNotice:empty{display:none}
 </style></head>
 <body class="clean"><canvas id="view" tabindex="0" role="button" aria-label="Bedienelemente ein- oder ausblenden" aria-controls="volume controls" aria-expanded="false"></canvas>
-<header class="panel"><small id="state">DEMO · AACHEN</small><h1 id="street">Jakobstraße</h1><div id="accSource"></div><div id="msg" role="status"></div><div id="tempo"></div><div id="rev"></div></header>
+<header class="panel"><small id="state">DEMO · AACHEN</small><h1 id="street">Jakobstraße</h1><div id="navNotice"></div><div id="accSource"></div><div id="msg" role="status"></div><div id="tempo"></div><div id="rev"></div></header>
 <aside class="panel"><svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="19" fill="none" stroke="#516273"/><g id="needle"><path d="M20 3L26 20H14Z" fill="#71edd7"/><path d="M20 37L26 20H14Z" fill="#7790a3"/></g></svg><span id="dir"></span></aside>
 <div id="hint">Nur im Stand bedienen. Karte von OpenFreeMap. Details und Bilder werden beim Antippen eines Orts online geladen.</div>
 <nav id="controls"><button id="gps"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 0V4M12 20V24M0 12H4M20 12H24"/></svg><span id="action">Demo</span></button><button id="mode" aria-pressed="false">Vogelperspektive</button><button id="sci" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 2L22 20L12 16L2 20Z M12 9V16"/></svg><span id="sciName">Sci-Fi</span></button><button id="motor" aria-pressed="false">BMW-Sound</button><button id="info" aria-pressed="false">Info</button><button id="dash" aria-pressed="false">Cockpit</button></nav><button id="center" hidden>Zentrieren</button>
@@ -145,13 +151,13 @@ body:not(.clean) #cluster{display:none}
  <section role="dialog" aria-modal="true" aria-labelledby="rTitle">
  <button id="closeRoute" aria-label="Schließen">×</button>
  <small>STRASSENBLICK · NAVIGATION</small><h2 id="rTitle">Route auf der Karte</h2>
- <p>Wähle eine lokale Datei oder füge eine Tesla-Route ein. Die Route bleibt bis zum Neuladen im Browser. Ein automatischer Abruf aus dem Auto ist nicht verbunden.</p>
+ <p>Das Tesla-Navi ist nicht verbunden. Für die Projektion eine Route importieren. Sie bleibt bis zum Neuladen im Browser.</p>
  <label id="filePick">Datei öffnen · GPX, GeoJSON, JSON, TXT<input type="file" id="routeFile" accept=".gpx,.geojson,.json,.txt"></label>
  <textarea id="routeText" spellcheck="false" aria-label="Tesla RouteLine" placeholder="Tesla RouteLine (Base64, Polyline 6) oder GeoJSON"></textarea>
  <div class="actions"><button id="loadLine">Route laden</button><button id="clearLine">Löschen</button></div>
  <p id="routeNote" role="status">Die Demo zeigt die Teststrecke in Aachen.</p>
- <button id="previewLine" hidden>Routenstart von oben zeigen</button>
- <p>In der GPS-Ansicht wird die geladene Linie in der Nähe der aktuellen Position angezeigt. Bei „Demo“ bleibt die Aachener Strecke aktiv.</p>
+ <div id="routeOptions" hidden><button id="streetLine">3D am Start</button><button id="previewLine">Von oben</button><button id="followLine">Mit GPS folgen</button></div>
+ <p>„3D am Start“ zeigt den Routenanfang in Fahrtrichtung. „Mit GPS folgen“ oder „Zentrieren“ kehrt zur eigenen Position zurück. Die Demo zeigt die Teststrecke.</p>
  </section>
 </div>
 <footer><a href="https://openfreemap.org/">OpenFreeMap</a> © <a href="https://openmaptiles.org/">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a></footer>
@@ -251,7 +257,9 @@ function resize(){
 }
 resize();addEventListener('resize',resize);
 $('view').addEventListener('contextrestored',resize);
-$('mode').onclick=()=>{follow();overview=!overview;$('mode').textContent=overview?'Straßenansicht':'Vogelperspektive';$('mode').setAttribute('aria-pressed',overview)};
+$('mode').onclick=()=>{if(!inspection||!pathGPS)follow();else{
+  pan={xy:pathGPS.start.slice(),angle:overview?routeBearing(pathGPS):0};previousScene=backdrop=null
+ }overview=!overview;$('mode').textContent=overview?'Straßenansicht':'Vogelperspektive';$('mode').setAttribute('aria-pressed',overview)};
 $('sci').onclick=()=>{
  const wasSci=sci;
  racer=sci&&!racer;sci=racer||!sci;
@@ -349,16 +357,16 @@ function diff(a){return Math.atan2(Math.sin(a),Math.cos(a))}
 function update(t,dt){
  let target,groups;
  if(live){
-  speedDisplay(t,dt);
+  if(!keepSound())speedDisplay(t,dt);
   if(!fix)setText('state','GPS · SUCHE');
-  if(!fix){tapZones=[];wasStill=true;if(previousScene===null&&$('street').textContent==='Standortsuche'&&$('msg').textContent===(err||'Bitte Standortzugriff erlauben.')&&waitW===W&&waitH===H)return;waitW=W;waitH=H;previousScene=null;setText('street','Standortsuche');setText('msg',err||'Bitte Standortzugriff erlauben.');ctx.fillStyle='#132536';ctx.fillRect(0,0,W,H);setText('dir','–');return}
+  if(!fix){setText('navNotice','');tapZones=[];wasStill=true;if(previousScene===null&&$('street').textContent==='Standortsuche'&&$('msg').textContent===(err||'Bitte Standortzugriff erlauben.')&&waitW===W&&waitH===H)return;waitW=W;waitH=H;previousScene=null;setText('street','Standortsuche');setText('msg',err||'Bitte Standortzugriff erlauben.');ctx.fillStyle='#132536';ctx.fillRect(0,0,W,H);setText('dir','–');return}
   target=fix;groups=nearby(...(pan?pan.xy:fix));
   if(pan){
    const k=Math.floor(fix[0])+','+Math.floor(fix[1]),a=cache.get(k);
    if(a){cache.delete(k);cache.set(k,a)}
   }
  }else{
-  setText('accSource','Beschleunigung · Demo');setText('tempo','');scale=1547;let [distance,v,a]=cruise(Math.max(0,t-started)),m=15+distance;drive(t,dt,v,a,true);tripMeters=distance;target=demoPoint(m);let q=demoPoint(m+13);
+  setText('accSource','Beschleunigung · Demo');setText('tempo','');scale=1547;let [distance,v,a]=cruise(Math.max(0,t-started)),m=15+distance;if(!keepSound())drive(t,dt,v,a,true);tripMeters=distance;target=demoPoint(m);let q=demoPoint(m+13);
   course=Math.atan2(q[0]-target[0],target[1]-q[1]);groups=pan?nearby(...pan.xy):[demo];setText('state',inspection?'ROUTENVORSCHAU':err?'DEMO · GPS NICHT VERFÜGBAR':'DEMO · AACHEN');gauges(t,v,a,true,'Demo');
  }
  if(!pos||Math.hypot(pos[0]-target[0],pos[1]-target[1])*scale>65){pos=target.slice();angle=course}
@@ -811,7 +819,7 @@ function release(e){
 }
 function quiet(message=''){
  stopMotion();
- release(engine);engine=null;
+ release(engine);engine=null;keepSound();
  try{if(navigator.audioSession)navigator.audioSession.type='auto'}catch{}
  $('motor').setAttribute('aria-pressed','false');showSettings();
  $('rev').textContent=message;showPanel(!!message)
@@ -872,6 +880,37 @@ $('motor').onclick=()=>{if(engine)return quiet();$('setup').open=true;startMotor
 $('alt').onclick=()=>startMotor(!mediaMode);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&engine)quiet()});
 window.addEventListener('pagehide',()=>{if(engine)quiet()});
+// Die Vogelschau kann auf älteren CPUs länger als einen Audiotakt brauchen.
+// Die Audio-Uhr glättet weiter, auch wenn gerade eine große Kachel gezeichnet wird.
+let soundTimer=0,soundTime=0;
+function soundTick(){
+ soundTimer=0;
+ if(!engine||document.hidden||!overview){soundTime=0;return}
+ const now=performance.now(),dt=soundTime?Math.min(200,now-soundTime):24;
+ soundTime=now;
+ if(live)speedDisplay(now,dt);
+ else{
+  const [,v,a]=cruise(Math.max(0,now-started));
+  drive(now,dt,v,a,true)
+ }
+ if(engine&&overview)soundTimer=setTimeout(soundTick,24)
+}
+function keepSound(){
+ if(!engine||!overview||document.hidden){clearTimeout(soundTimer);soundTimer=soundTime=0;return false}
+ if(!soundTimer)soundTick();
+ return true
+}
+function pitchAhead(param,t,value,rate,min,max,dt,wasAhead){
+ if(wasAhead)param.cancelScheduledValues(t+.0001);
+ param.setTargetAtTime(clamp(value,min,max),t,dt);
+ if(!overview||Math.abs(rate)<.005)return;
+ const step=clamp(rate*.015,-value*.04,value*.04);
+ for(let i=1;i<=7;i++){
+  const factor=i<=4?i:4+(i-4)*.5;
+  param.setTargetAtTime(clamp(value+step*factor,min,max),t+.015*i,dt)
+ }
+}
+
 function drive(t,dt,v,a,ok){
  const e=engine;if(!e)return;
  if(!ok){v=0;a=0}
@@ -933,14 +972,20 @@ function drive(t,dt,v,a,ok){
    e.crank.port.postMessage([rpm,slope,rise,fall])
   }
   e.layers.forEach(({clip,mix},i)=>{
-   set(clip.playbackRate,clamp(forecast/1800,.41,3.85),.035);
+   if(overview||e.ahead)pitchAhead(clip.playbackRate,now,forecast/1800,slope/1800,.41,3.85,.035,e.ahead);
+   else set(clip.playbackRate,clamp(forecast/1800,.41,3.85),.035);
    set(mix.gain,blend(i,rpm),.028)
   });
+  e.ahead=overview;
   if(!e.natural){set(e.body.gain,throttle*.65);
   set(e.tone.frequency,480+rpm*.17+throttle*1020);}
   set(out.gain,Math.min(.94,Math.min(vol,.9)*(.72+.53*throttle)*(.90+.10*cut))*Math.max(1,vol/.9),.025);return
  }
- if(e.pitch)set(e.pitch.offset,hz,.023);
+ if(e.pitch){
+  if(overview||e.ahead)pitchAhead(e.pitch.offset,now,hz,slope/120,6,58,.023,e.ahead);
+  else set(e.pitch.offset,hz,.023);
+  e.ahead=overview
+ }
  else{set(pipe.osc.frequency,hz,.035);set(inlet.osc.frequency,hz,.035)}
  set(pipe.tone.frequency,(400+rpm*.11+throttle*430)*spec.brightness);
  set(inlet.tone.frequency,(380+rpm*.16+throttle*890)*spec.brightness);
@@ -1903,12 +1948,12 @@ let backdrop=null;
 function sameScene(groups){
  // Auch im Stand neu zeichnen, sobald sich eine Anzeige oder Kachel ändert.
  // In der verschobenen Übersicht ist das Fahrzeug oft weit außerhalb des Bildes.
- const outside=overview&&pan&&Math.hypot(pos[0]-pan.xy[0],pos[1]-pan.xy[1])*scale*pixelScale()>Math.hypot(W,H)/2+150;
- const key=[outside?null:pos[0],outside?null:pos[1],outside?(live?currentRoad():''):angle,pan,scale,overview,sci,racer,live,infoOn,numbersOn,panel.hidden,
+ const outside=inspection||overview&&pan&&Math.hypot(pos[0]-pan.xy[0],pos[1]-pan.xy[1])*scale*pixelScale()>Math.hypot(W,H)/2+150;
+ const key=[outside?null:pos[0],outside?null:pos[1],outside?(live&&!inspection?currentRoad():''):angle,pan,scale,overview,sci,racer,live,infoOn,numbersOn,panel.hidden,
   document.body.classList.contains('clean'),maperr,generation,...groups];
  const old=previousScene;
  if(old&&key.length===old.length&&key.every((v,i)=>v===old[i])){
-  if(pan&&live)setText('street',currentRoad()||'Straßenansicht');
+  if(pan&&live&&!inspection)setText('street',currentRoad()||'Straßenansicht');
   return true
  }
  previousScene=key;return false
@@ -2034,10 +2079,11 @@ function draw(groups){
  if(pan&&live)label=currentRoad();
  setText('street',inspection?'Routenvorschau':live?(maperr&&!pan?'Standort':label||'Straßenansicht'):'Jakobstraße');
  drawRoads(roads,project,clip,poly,ppm,D,F,cam);
- paintPath(origin,toView,project,D,F,ppm);
+
  roadNames(names,project,cy,D,live?label:"Jakobstraße");
 
  if(houses.length)drawHouses(houses,addresses,project,clip,poly,D,F,sky,cam);
+ paintPath(origin,toView,project,D,F,ppm);
  if(overview){
   if(!document.body.classList.contains('clean')){
   let x=W-24,y=W<685?H-158:H-61,l=50*ppm;
@@ -2068,7 +2114,7 @@ function draw(groups){
 
  if(flying)flyby(performance.now(),poly);
  if(infoOn)drawPlaces(points,addresses);
- ctx.save();ctx.translate(carX,carY);ctx.rotate(angle-heading);ctx.scale(Math.min(1,H/450),Math.min(1,H/450));
+ if(!inspection){ctx.save();ctx.translate(carX,carY);ctx.rotate(angle-heading);ctx.scale(Math.min(1,H/450),Math.min(1,H/450));
  if(sci&&racer){drawRacer();ctx.restore()}else{
  let glow=ctx.createRadialGradient(0,0,5,0,0,55);glow.addColorStop(0,'#41fbe599');glow.addColorStop(1,'#00ddcd00');ctx.fillStyle=glow;ctx.fillRect(-55,-55,110,110);
  if(sci){
@@ -2078,6 +2124,7 @@ function draw(groups){
  }
  ctx.shadowColor=sci?'#00edff':'#071827';ctx.shadowBlur=8;ctx.lineJoin='round';
  poly([[0,-24],[19,17],[0,11],[-19,17]],'#fff');ctx.shadowBlur=0;poly([[0,-17],[13,12],[0,7],[-13,12]],sci?'#ff3aa4':'#00bfaa');ctx.restore()
+ }
  }
  if(diagnostics)reportPerf(drawStart);
  if(usedGL&&!unchanged&&!document.hidden)adapt(drawStart);else windowStart=0
@@ -2179,6 +2226,30 @@ function paintCanvas(visible,D,F,sky,cam,poly){
 }
 
 function drawRoads(roads,project,clip,poly,ppm,D,F,cam){
+ if(overview){
+  const paths=new Map();
+  for(let i=0;i<roads.length;i++){
+   const seg=roads[i],w=seg[6];
+   let bucket=paths.get(w);if(!bucket){bucket=[];paths.set(w,bucket)}
+   bucket.push(seg)
+  }
+  ctx.save();ctx.lineCap='round';
+  for(let pass=0;pass<2;pass++){
+   ctx.strokeStyle=sci?(pass?'#142347':'#40eeff'):pass?'#506579':'#8395a3';
+   for(const [w,bucket] of paths){
+    ctx.lineWidth=(w+(pass?0:2.3))*ppm;
+    ctx.beginPath();
+    for(let i=0;i<bucket.length;i++){
+     const a=bucket[i];
+     ctx.moveTo(W*.5+a[0]*ppm,H*.5-a[1]*ppm);
+     ctx.lineTo(W*.5+a[2]*ppm,H*.5-a[3]*ppm)
+    }
+    ctx.stroke()
+   }
+  }
+  ctx.restore();return
+ }
+
  for(let pass=0;pass<2;pass++)for(let [x,z,u,v,b,c,w] of roads){
   let r=w/2+(pass?0:1.15),dx=b*r,dz=c*r;
   poly(clip([[x+dx,z+dz],[u+dx,v+dz],[u-dx,v-dz],[x-dx,z-dz]]).map(p=>project(p)),sci?(pass?'#142347':'#40eeff'):pass?'#506579':'#8395a3');
@@ -2281,7 +2352,11 @@ function routeChunks(lines){
 }
 const demoPath=routeChunks([route]);
 function paintPath(origin,toView,project,D,F,ppm){
- const path=live||inspection?pathGPS:demoPath;if(!path)return;
+ const path=live||inspection?pathGPS:demoPath;
+ const notice=$('navNotice');
+ notice.classList.toggle('activeRoute',!!(inspection||live&&path));
+ if(!path){setText('navNotice','Keine Route · Tesla-Navi nicht verbunden');return}
+ let seen=false;
  const radius=(overview?Math.hypot(W,H)/ppm:Math.hypot(310,(D+300)*W/F*.6)+20)/scale;
  const near=-.7*D,far=300;
  ctx.save();ctx.beginPath();
@@ -2298,11 +2373,12 @@ function paintPath(origin,toView,project,D,F,ppm){
    }
    const a=project([x,z]),c=project([u,v]);
    if(Math.min(a[0],c[0])>W+14||Math.max(a[0],c[0])< -14||Math.min(a[1],c[1])>H+14||Math.max(a[1],c[1])< -14)continue;
-   ctx.moveTo(a[0],a[1]);ctx.lineTo(c[0],c[1])
+   seen=true;ctx.moveTo(a[0],a[1]);ctx.lineTo(c[0],c[1])
   }
  }
  ctx.lineCap='round';ctx.lineJoin='round';
- const w=overview?4:clamp(W/155,4,8);
+ setText('navNotice',inspection?'Vorschau · Zentrieren zum Beenden':live?(seen?'Route · Import':'Route außerhalb · Route → 3D am Start'):'');
+ const w=overview?clamp(W/150,5,8):clamp(W/115,6,10);
  for(const [color,width] of [[sci?'#332a94':'#073968',w+4],[sci?'#1feaff':'#36b3ff',w],['#d7faff',w*.27]]){
   ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke()
  }
@@ -2318,7 +2394,10 @@ function loadNav(s){
  try{
   const path=parsePath(s);
   pathGPS=path;previousScene=backdrop=null;
-  $('previewLine').hidden=false;
+  $('routeOptions').hidden=false;
+  if(inspection)follow();
+  $('routeNote').after($('routeOptions'));
+  $('streetLine').scrollIntoView({block:'nearest'});
   setText('routeNote','Geladen · '+path.total.toLocaleString('de-DE')+' Punkte. Beim Anzeigen lädt die Karte die passenden Kacheln von OpenFreeMap.');
   $('routeText').value=''
  }catch{setText('routeNote','Route ungültig oder zu groß. Bitte RouteLine, GPX oder GeoJSON prüfen.')}
@@ -2329,12 +2408,26 @@ $('routeFile').onchange=async e=>{
  try{if(f.size>4500000)throw Error();loadNav(await f.text())}catch{setText('routeNote','Datei nicht lesbar oder größer als 4,5 MB.')}
  e.target.value=''
 };
-$('clearLine').onclick=()=>{pathGPS=null;previousScene=backdrop=null;if(inspection)follow();$('routeText').value='';$('previewLine').hidden=true;setText('routeNote','Route gelöscht.')};
-$('previewLine').onclick=()=>{
+$('clearLine').onclick=()=>{pathGPS=null;previousScene=backdrop=null;if(inspection)follow();$('routeText').value='';$('routeOptions').hidden=true;setText('routeNote','Route gelöscht.')};
+function routeBearing(p){
+ const a=p.start;
+ for(const part of p.parts)for(const b of part.pts){
+  if(Math.abs(b[0]-a[0])+Math.abs(b[1]-a[1])>.000001)return Math.atan2(b[0]-a[0],a[1]-b[1])
+ }
+ return 0
+}
+function previewRoute(bird){
  if(!pathGPS)return;
  if(live&&!fix)stop();
- if(!overview)$('mode').click();
- inspection=true;pan={xy:pathGPS.start.slice(),angle:0};$('center').hidden=false;closeNav()
+ if(overview!==bird)$('mode').click();
+ inspection=true;pan={xy:pathGPS.start.slice(),angle:bird?0:routeBearing(pathGPS)};
+ previousScene=backdrop=null;$('center').hidden=false;closeNav();wakeMap()
+}
+$('previewLine').onclick=()=>previewRoute(true);
+$('streetLine').onclick=()=>previewRoute(false);
+$('followLine').onclick=()=>{
+ if(!live||!fix){setText('routeNote','Erst GPS einschalten und auf eine Position warten. Die Vorschau funktioniert auch ohne GPS.');return}
+ follow();closeNav();wakeMap()
 };
 
 let last=0,paintTimer=0,wasStill=false;
